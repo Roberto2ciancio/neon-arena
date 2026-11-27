@@ -624,7 +624,7 @@ export class Game implements TouchTarget {
     setMenuBasicMaterials(this.mapContent.group, false)
     this.graphicsQuality = quality
     const settings = getGraphicsSettings(quality)
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, settings.pixelRatioCap))
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, settings.renderScale.max))
     this.pipeline.setQuality(quality)
     this.resize()
     this.renderer.shadowMap.enabled = settings.shadows
