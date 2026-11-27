@@ -4,6 +4,7 @@ import { getMusicIntensity, MusicEngine, smoothIntensity } from './music'
 import { getActionKeyLabel, remapKeyEvent } from './keyBindings'
 import type { GameKeyEvent } from './keyBindings'
 import { DEFAULT_THEME } from './maps'
+import { FLASHLIGHT, getFlashlightShadowSize, HORROR_LIGHTING, toHorrorTheme } from './horrorLighting'
 import { GoreSystem } from './gore'
 import { chooseFallStyle, createCombo, createFeats, getRunMedals, EXECUTION_CREDITS, EXECUTION_HEAL_SHARE, EXECUTION_HINT_RANGE, FALL_DURATION, FALL_STYLES, getBloodColor, getBloodCount, getComboMultiplier, getDeathImpulse, getHitStop, HIT_STOP_TIME_SCALE, isExecutable, normalizeGore, PART_HEAD, PART_LEFT_ARM, PART_LEFT_LEG, PART_RIGHT_ARM, PART_RIGHT_LEG, registerComboKill, rollDismemberment, tickCombo } from './killFeel'
 import type { ComboState, RunFeats, FallStyle, GoreLevel, HitStopEvent, KillCause } from './killFeel'
@@ -329,6 +330,10 @@ function getWeakPointZone(kind: EnemyKind): HitZone {
   }
 }
 
+/** La partita Zombie usa la versione horror del tema di ogni mappa (tappa 2). */
+const horrorThemeOf = (map: MapDefinition) => toHorrorTheme(map.theme ?? DEFAULT_THEME)
+const withHorrorTheme = (map: MapDefinition): MapDefinition => ({ ...map, theme: horrorThemeOf(map) })
+
 /** Tipi di zombie tenuti in riserva (tutti quelli che possono comparire in una run). */
 const POOL_KINDS: readonly EnemyKind[] = [...(Object.keys(ENEMY_FIRST_WAVE) as EnemyKind[]), 'brute', 'tyrant']
 
@@ -426,7 +431,7 @@ export class Game implements TouchTarget {
   private readonly tracers: Tracer[] = []
   private readonly hazards: Hazard[] = []
   private map: MapDefinition = STATION_13
-  private mapContent = buildMap(this.map)
+  private mapContent = buildMap(withHorrorTheme(this.map), HORROR_LIGHTING)
   private obstacles = this.mapContent.obstacles
   private doors: Door[] = this.mapContent.doors.map((door) => ({ ...door, open: false, progress: 0, breachHealth: getDoorHealth(1), breachWarned: false }))
   private navigation: NavigationGraph = createNavigation(this.map)
@@ -557,6 +562,8 @@ export class Game implements TouchTarget {
   private animationId = 0
   private lastTime = performance.now()
   private fps = 60
+  /** Torcia: luce principale e unica ombra della partita (esiste sempre: il numero di luci non cambia). */
+  private readonly flashlight = new THREE.SpotLight(FLASHLIGHT.color, FLASHLIGHT.intensity, FLASHLIGHT.distance, FLASHLIGHT.angle, FLASHLIGHT.penumbra, FLASHLIGHT.decay)
   /** Inquadratura del frame per decidere quali zombie animare a piena frequenza. */
   private readonly animationFrustum = new THREE.Frustum()
   private readonly animationMatrix = new THREE.Matrix4()
@@ -590,7 +597,7 @@ export class Game implements TouchTarget {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
     this.pipeline = new RenderPipeline(this.renderer, this.scene, this.camera)
     this.pipeline.setColorGrade(this.map.id)
-    this.pipeline.setEnvironmentTheme(this.map.theme ?? DEFAULT_THEME)
+    this.pipeline.setEnvironmentTheme(horrorThemeOf(this.map))
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
@@ -599,7 +606,7 @@ export class Game implements TouchTarget {
     this.renderer.domElement.setAttribute('role', 'img')
     this.container.appendChild(this.renderer.domElement)
 
-    const initialTheme = this.map.theme ?? DEFAULT_THEME
+    const initialTheme = horrorThemeOf(this.map)
     this.scene.background = new THREE.Color(initialTheme.background)
     this.scene.fog = new THREE.FogExp2(initialTheme.fog, initialTheme.fogDensity)
     this.camera.rotation.order = 'YXZ'
@@ -607,9 +614,18 @@ export class Game implements TouchTarget {
     this.weapons.configure(this.loadout)
     this.equipment = this.createEquipmentSystem()
     this.equipment.onTurretShot = (from, to) => this.spawnTracer(from, to)
-    const weaponLight = new THREE.PointLight(0xe4e9f2, 2.4, 7)
+    const weaponLight = new THREE.PointLight(0xe4e9f2, 1.4, 5)
     weaponLight.position.set(0.2, 0.35, 0.25)
     this.camera.add(weaponLight)
+    // Torcia all'altezza degli occhi (come montata sul casco): l'arma in basso a destra resta
+    // fuori dal cono e non si brucia di luce da pochi centimetri.
+    this.flashlight.position.set(0, 0.04, 0)
+    this.flashlight.target.position.set(0, -0.3, -10)
+    this.flashlight.shadow.camera.near = 0.3
+    this.flashlight.shadow.camera.far = FLASHLIGHT.distance
+    this.flashlight.shadow.bias = -0.0006
+    this.flashlight.shadow.normalBias = 0.03
+    this.camera.add(this.flashlight, this.flashlight.target)
     this.scene.add(this.camera)
     this.scene.add(this.mapContent.group)
     this.buildStations()
@@ -660,8 +676,15 @@ export class Game implements TouchTarget {
     this.pipeline.setQuality(quality)
     this.resize()
     this.renderer.shadowMap.enabled = settings.shadows
-    // La mappa d'ombra si ricalcola a intervalli: quasi tutto ciò che proietta ombre è statico.
-    this.renderer.shadowMap.autoUpdate = false
+    // L'unica ombra è quella della torcia, che segue lo sguardo: si aggiorna a ogni frame.
+    const flashlightShadow = getFlashlightShadowSize(quality)
+    this.flashlight.castShadow = flashlightShadow > 0
+    if (flashlightShadow > 0 && this.flashlight.shadow.mapSize.x !== flashlightShadow) {
+      this.flashlight.shadow.mapSize.set(flashlightShadow, flashlightShadow)
+      this.flashlight.shadow.map?.dispose()
+      this.flashlight.shadow.map = null
+    }
+    this.renderer.shadowMap.autoUpdate = this.flashlight.castShadow
     this.renderer.shadowMap.needsUpdate = true
     this.effects.setLightsEnabled(quality !== 'low')
     this.gore.setQuality(quality)
@@ -796,12 +819,12 @@ export class Game implements TouchTarget {
     })
     this.map = map
     this.surfaceAt = createSurfaceLookup(map)
-    const theme = map.theme ?? DEFAULT_THEME
+    const theme = horrorThemeOf(map)
     this.pipeline.setColorGrade(map.id)
     this.pipeline.setEnvironmentTheme(theme)
     this.scene.background = new THREE.Color(theme.background)
     this.scene.fog = new THREE.FogExp2(theme.fog, theme.fogDensity)
-    this.mapContent = buildMap(map)
+    this.mapContent = buildMap(withHorrorTheme(map), HORROR_LIGHTING)
     // Mappa nuova: le coperture abbattute appartenevano alla vecchia.
     this.destroyedCovers.clear()
     this.obstacles = this.mapContent.obstacles
@@ -5156,7 +5179,7 @@ export class Game implements TouchTarget {
     this.mapContent.group.traverse((object) => {
       if (object instanceof THREE.Light) this.mapLights.push({ light: object, base: object.intensity })
     })
-    this.baseFogDensity = (this.map.theme ?? DEFAULT_THEME).fogDensity
+    this.baseFogDensity = horrorThemeOf(this.map).fogDensity
     this.lightScale = 1
     this.fogScale = 1
   }

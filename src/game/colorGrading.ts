@@ -30,8 +30,13 @@ const GRADES: Record<string, ColorGrade> = {
   'metro-07': { lift: [0.02, 0.01, 0.0], gain: [1.06, 0.98, 0.88], saturation: 0.98, contrast: 1.08, vignette: 0.4 },
 }
 
+/**
+ * Correzione della mappa resa horror (tappa 2): il tono della mappa resta riconoscibile ma
+ * spento, più contrasto e bordi scuri.
+ */
 export function getColorGrade(mapId: string): ColorGrade {
-  return GRADES[mapId] ?? NEUTRAL_GRADE
+  const base = GRADES[mapId] ?? NEUTRAL_GRADE
+  return { ...base, saturation: Math.min(0.8, base.saturation * 0.72), contrast: base.contrast + 0.06, vignette: Math.max(0.42, base.vignette + 0.12) }
 }
 
 export interface PostEffects {
@@ -52,7 +57,7 @@ export function getPostEffects(quality: GraphicsQuality): PostEffects {
   switch (quality) {
     case 'low': return { enabled: false, grade: false, grain: 0, samples: 0, ambientOcclusion: false, bloom: false, depthOfField: false }
     // Il medio prima disegnava diretto con l'MSAA del canvas: nel buffer di composizione lo si mantiene.
-    case 'medium': return { enabled: true, grade: true, grain: 0, samples: 4, ambientOcclusion: false, bloom: false, depthOfField: false }
+    case 'medium': return { enabled: true, grade: true, grain: 0.02, samples: 4, ambientOcclusion: false, bloom: false, depthOfField: false }
     // L'alto componeva già senza antialias (SSAO e bloom): stessi passaggi di prima, nessun MSAA in più.
     case 'high': return { enabled: true, grade: true, grain: 0.03, samples: 0, ambientOcclusion: true, bloom: true, depthOfField: true }
   }

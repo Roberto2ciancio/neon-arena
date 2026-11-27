@@ -291,7 +291,15 @@ function createDoorModel(width: number, height: number): THREE.Group {
   return group
 }
 
-export function buildMap(map: MapDefinition): BuiltMap {
+/** Illuminazione di base della mappa: la partita Zombie usa quella horror (`HORROR_LIGHTING`). */
+export interface MapLighting {
+  hemisphereIntensity: number
+  keyShadow: boolean
+}
+
+const DEFAULT_LIGHTING: MapLighting = { hemisphereIntensity: 2.1, keyShadow: true }
+
+export function buildMap(map: MapDefinition, lighting: MapLighting = DEFAULT_LIGHTING): BuiltMap {
   const group = new THREE.Group()
   const obstacles = createStaticSolids(map)
   const underground = getMapUnderground(map)
@@ -302,10 +310,10 @@ export function buildMap(map: MapDefinition): BuiltMap {
 
   const theme = map.theme ?? DEFAULT_THEME
   group.add(createSky({ top: theme.skyTop, horizon: theme.skyHorizon, glow: theme.skyGlow }, map.id))
-  group.add(new THREE.HemisphereLight(theme.hemisphereSky, theme.hemisphereGround, 2.1))
+  group.add(new THREE.HemisphereLight(theme.hemisphereSky, theme.hemisphereGround, lighting.hemisphereIntensity))
   const keyLight = new THREE.DirectionalLight(theme.keyLight, theme.keyIntensity)
   keyLight.position.set(-extent * 0.45, extent * 0.9, extent * 0.55)
-  keyLight.castShadow = true
+  keyLight.castShadow = lighting.keyShadow
   keyLight.shadow.mapSize.set(1024, 1024)
   keyLight.shadow.camera.left = -extent
   keyLight.shadow.camera.right = extent
