@@ -48,6 +48,14 @@ describe('griglia spaziale dei solidi', () => {
     }
   })
 
+  it('non crea array nuovi a ogni richiesta (niente lavoro per il garbage collector)', () => {
+    const solids = randomSolids(seeded(5), 100)
+    const first = querySolids(solids, 0, 0, 3, 3)
+    const second = querySolids(solids, -20, -20, -17, -17)
+    expect(second).toBe(first)
+    expect([...second]).toEqual(bruteForce(solids, -20, -20, -17, -17).filter((solid) => second.includes(solid)))
+  })
+
   it('si aggiorna quando la lista cambia (porta aggiunta, porta tolta)', () => {
     const solids = randomSolids(seeded(3), 50)
     const door: CollisionObstacle = { id: 'door', box: new THREE.Box3(new THREE.Vector3(100, 0, 100), new THREE.Vector3(101, 3, 101)) }

@@ -14,6 +14,9 @@ interface Grid {
 
 const grids = new WeakMap<readonly CollisionObstacle[], Grid>()
 let enabled = true
+/** Risultato e indici riusati a ogni richiesta: nessuna allocazione nel ciclo di gioco. */
+const result: CollisionObstacle[] = []
+const indexes: number[] = []
 
 /** Solo per test e diagnostica: con false si torna alla scansione completa di tutti i solidi. */
 export function setSolidGridEnabled(value: boolean): void {
@@ -24,6 +27,8 @@ export function setSolidGridEnabled(value: boolean): void {
 export function markSolidsChanged(solids: readonly CollisionObstacle[]): void {
   grids.delete(solids)
 }
+
+const ascending = (a: number, b: number): number => a - b
 
 const cellOf = (value: number): number => Math.floor(value / CELL) + OFFSET
 
@@ -46,6 +51,7 @@ function build(solids: readonly CollisionObstacle[]): Grid {
  * Solidi la cui impronta orizzontale può toccare il rettangolo dato, nell'ordine della lista
  * (le risoluzioni delle collisioni restano identiche alla scansione completa) e senza doppioni.
  * La griglia si costruisce alla prima richiesta e si rifà se la lista cambia lunghezza.
+ * L'array restituito è condiviso: vale fino alla richiesta successiva (va usato subito).
  */
 export function querySolids(solids: readonly CollisionObstacle[], minX: number, minZ: number, maxX: number, maxZ: number): readonly CollisionObstacle[] {
   if (!enabled || solids.length < 24) return solids
@@ -59,7 +65,7 @@ export function querySolids(solids: readonly CollisionObstacle[], minX: number, 
     grid.stamp.fill(0)
     grid.mark = 1
   }
-  const indexes: number[] = []
+  indexes.length = 0
   const x0 = cellOf(minX)
   const x1 = cellOf(maxX)
   const z0 = cellOf(minZ)
@@ -76,6 +82,8 @@ export function querySolids(solids: readonly CollisionObstacle[], minX: number, 
       }
     }
   }
-  indexes.sort((a, b) => a - b)
-  return indexes.map((index) => solids[index]!)
+  indexes.sort(ascending)
+  result.length = indexes.length
+  for (let index = 0; index < indexes.length; index += 1) result[index] = solids[indexes[index]!]!
+  return result
 }
