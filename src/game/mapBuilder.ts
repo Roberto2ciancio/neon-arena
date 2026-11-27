@@ -6,7 +6,7 @@ import { COVER } from './enemyTactics'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { CollisionObstacle } from './collision'
-import type { MapDefinition, MapDoorDefinition } from './maps'
+import type { MapDefinition, MapDoorDefinition, MapObstacleDefinition } from './maps'
 import { createDoorSolid, createStaticSolids, getMapStructures, getMapUnderground } from './mapGeometry'
 import { createIndustrialMaterialMaps } from './textures'
 import { addMapDetails } from './mapDetails'
@@ -14,6 +14,7 @@ import { createEnvironmentModel } from './environmentAssets'
 import { getPhotographicMaterialMaps } from './textureAssets'
 import { addStructureMeshes, createSky, createSkyline } from './structureRendering'
 import { createOvercastSky, createRuinedSkyline } from './ruinedSkyline'
+import { createCorrugatedContainerGeometry, createDamagedWallGeometry, createJerseyBarrierGeometry, kitTransform } from './worldKit'
 
 export interface BuiltDoor {
   definition: MapDoorDefinition
@@ -300,6 +301,9 @@ export interface MapLighting {
   overcastSky?: boolean
 }
 
+/** Lunghezza di un tratto del muro di confine (m). */
+const BOUNDARY_PIECE = 6
+
 const DEFAULT_LIGHTING: MapLighting = { hemisphereIntensity: 2.1, keyShadow: true }
 
 export function buildMap(map: MapDefinition, lighting: MapLighting = DEFAULT_LIGHTING): BuiltMap {
@@ -335,7 +339,6 @@ export function buildMap(map: MapDefinition, lighting: MapLighting = DEFAULT_LIG
 
   const groundSize = map.arenaLimit * 2 + 9
   const groundMaps = getPhotographicMaterialMaps('asphalt', groundSize / 3.5) ?? createIndustrialMaterialMaps(theme.ground[0], theme.ground[1], map.arenaLimit / 1.6)
-  const coverMaps = getPhotographicMaterialMaps('metal', 1.5) ?? createIndustrialMaterialMaps('#68737b', '#87949c', 2)
   const wallMaps = getPhotographicMaterialMaps('concrete', 1.8) ?? createIndustrialMaterialMaps('#48535f', '#65717c', 2)
   // Con la pioggia l'asfalto è bagnato: meno ruvido, riflette il cielo e le insegne.
   const wet = theme.weather === 'rain' || theme.weather === 'drizzle'
@@ -368,22 +371,36 @@ export function buildMap(map: MapDefinition, lighting: MapLighting = DEFAULT_LIG
     group.add(mesh)
   }
   const boundaryMaterial = new THREE.MeshStandardMaterial({ color: 0xbdbdb8, map: wallMaps.map, normalMap: wallMaps.normalMap, normalScale: new THREE.Vector2(0.65, 0.65), roughnessMap: wallMaps.roughnessMap, roughness: 0.9, metalness: 0.02 })
-  const boundaryGlow = new THREE.MeshStandardMaterial({ color: 0x93866a, metalness: 0.45, roughness: 0.62 })
+  // Confine: tratti di muro scheggiato da 6 m (una draw call), girati a vicenda per non ripetersi.
   const boundary = map.arenaLimit + 1.3
+  const wallGeometry = createDamagedWallGeometry(map.arenaLimit)
+  const pieces = Math.ceil((boundary * 2) / BOUNDARY_PIECE)
+  const boundaryWall = new THREE.InstancedMesh(wallGeometry, boundaryMaterial, pieces * 4)
+  boundaryWall.receiveShadow = true
+  const piece = new THREE.Object3D()
+  let boundaryIndex = 0
   for (const side of [-1, 1]) {
     for (const vertical of [false, true]) {
-      const wall = new THREE.Mesh(new THREE.BoxGeometry(vertical ? 0.35 : boundary * 2, 3.4, vertical ? boundary * 2 : 0.35), boundaryMaterial)
-      wall.position.set(vertical ? side * boundary : 0, 1.6, vertical ? 0 : side * boundary)
-      wall.receiveShadow = true
-      group.add(wall)
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(vertical ? 0.4 : boundary * 2, 0.08, vertical ? boundary * 2 : 0.4), boundaryGlow)
-      strip.position.set(vertical ? side * boundary : 0, 3.3, vertical ? 0 : side * boundary)
-      group.add(strip)
+      for (let index = 0; index < pieces; index += 1) {
+        const along = -boundary + (index + 0.5) * (boundary * 2 / pieces)
+        const length = boundary * 2 / pieces
+        kitTransform(piece, vertical
+          ? { x: side * boundary, z: along, width: 0.35, height: 3.4, depth: length }
+          : { x: along, z: side * boundary, width: length, height: 3.4, depth: 0.35 })
+        piece.position.y = -0.1
+        if (index % 2 === 1) piece.rotation.y += Math.PI
+        piece.updateMatrix()
+        boundaryWall.setMatrixAt(boundaryIndex, piece.matrix)
+        boundaryIndex += 1
+      }
     }
   }
+  boundaryWall.instanceMatrix.needsUpdate = true
+  group.add(boundaryWall)
 
   const materials = {
-    cover: new THREE.MeshStandardMaterial({ color: 0xc1c4c2, map: coverMaps.map, normalMap: coverMaps.normalMap, normalScale: new THREE.Vector2(0.65, 0.65), roughnessMap: coverMaps.roughnessMap, metalness: 0.42, roughness: 0.68 }),
+    // Barriere new jersey: cemento più chiaro dei muri, consumato.
+    cover: new THREE.MeshStandardMaterial({ color: 0xa9a59c, map: wallMaps.map, normalMap: wallMaps.normalMap, normalScale: new THREE.Vector2(0.7, 0.7), roughnessMap: wallMaps.roughnessMap, metalness: 0, roughness: 0.92 }),
     wall: new THREE.MeshStandardMaterial({ color: 0xc7c5bf, map: wallMaps.map, normalMap: wallMaps.normalMap, normalScale: new THREE.Vector2(0.7, 0.7), roughnessMap: wallMaps.roughnessMap, roughness: 0.9, metalness: 0.02 }),
     container: new THREE.MeshStandardMaterial({ color: 0xffffff, map: createContainerTexture(), roughness: 0.72, metalness: 0.38 }),
     pillar: new THREE.MeshStandardMaterial({ color: 0x515653, metalness: 0.3, roughness: 0.7 }),
@@ -391,23 +408,50 @@ export function buildMap(map: MapDefinition, lighting: MapLighting = DEFAULT_LIG
   const boxGeometry = new THREE.BoxGeometry(1, 1, 1)
   const transform = new THREE.Object3D()
   const covers: BuiltMap['covers'] = new Map()
-  for (const style of ['cover', 'wall', 'container'] as const) {
-    const definitions = map.obstacles.filter((definition) => definition.style === style)
+  // Pezzi del kit al posto dei cubi: coperture basse = barriere new jersey, coperture alte e muri =
+  // muri scheggiati, container = lamiera ondulata. Stesse matrici, stesse collisioni a scatola.
+  const kitPieces = [
+    { key: 'barrier', geometry: createJerseyBarrierGeometry(), material: materials.cover, pick: (d: MapObstacleDefinition) => d.style === 'cover' && d.height <= COVER.maxHeight },
+    { key: 'block', geometry: wallGeometry, material: materials.wall, pick: (d: MapObstacleDefinition) => d.style === 'wall' || (d.style === 'cover' && d.height > COVER.maxHeight) },
+    { key: 'container', geometry: createCorrugatedContainerGeometry(), material: materials.container, pick: (d: MapObstacleDefinition) => d.style === 'container' },
+  ] as const
+  for (const kit of kitPieces) {
+    const definitions = map.obstacles.filter(kit.pick)
     if (definitions.length === 0) continue
-    const instances = new THREE.InstancedMesh(boxGeometry, materials[style], definitions.length)
+    const instances = new THREE.InstancedMesh(kit.geometry, kit.material, definitions.length)
     instances.castShadow = true
     instances.receiveShadow = true
     definitions.forEach((definition, index) => {
-      transform.position.set(definition.x, definition.height / 2, definition.z)
-      transform.scale.set(definition.width, definition.height, definition.depth)
+      kitTransform(transform, definition)
       transform.updateMatrix()
       instances.setMatrixAt(index, transform.matrix)
-      if (style === 'cover' && definition.height <= COVER.maxHeight) covers.set(definition.id, { mesh: instances, index, matrix: transform.matrix.clone() })
-      if (style === 'container') instances.setColorAt(index, new THREE.Color(CONTAINER_COLORS[index % CONTAINER_COLORS.length]!))
+      if (definition.style === 'cover' && definition.height <= COVER.maxHeight) covers.set(definition.id, { mesh: instances, index, matrix: transform.matrix.clone() })
+      if (kit.key === 'container') instances.setColorAt(index, new THREE.Color(CONTAINER_COLORS[index % CONTAINER_COLORS.length]!))
     })
     instances.instanceMatrix.needsUpdate = true
     if (instances.instanceColor) instances.instanceColor.needsUpdate = true
     group.add(instances)
+  }
+  // Ferri d'armatura che spuntano dalla cima dei muri scheggiati.
+  const walls = map.obstacles.filter((d) => d.style === 'wall')
+  if (walls.length > 0) {
+    const rebarGeometry = new THREE.CylinderGeometry(0.014, 0.014, 1, 4)
+    rebarGeometry.translate(0, 0.5, 0)
+    const rebar = new THREE.InstancedMesh(rebarGeometry, new THREE.MeshStandardMaterial({ color: 0x3a2a20, roughness: 0.8, metalness: 0.5 }), walls.length * 3)
+    walls.forEach((definition, wallIndex) => {
+      const alongZ = definition.depth > definition.width
+      const length = alongZ ? definition.depth : definition.width
+      for (let bar = 0; bar < 3; bar += 1) {
+        const offset = (bar - 1) * length * 0.3 + Math.sin(wallIndex * 12.9 + bar * 4.1) * length * 0.08
+        transform.position.set(definition.x + (alongZ ? 0 : offset), definition.height - 0.08, definition.z + (alongZ ? offset : 0))
+        transform.rotation.set(Math.sin(wallIndex + bar) * 0.25, 0, Math.cos(wallIndex * 3 + bar) * 0.25)
+        transform.scale.set(1, 0.25 + Math.abs(Math.sin(wallIndex * 7 + bar * 3)) * 0.45, 1)
+        transform.updateMatrix()
+        rebar.setMatrixAt(wallIndex * 3 + bar, transform.matrix)
+      }
+    })
+    rebar.instanceMatrix.needsUpdate = true
+    group.add(rebar)
   }
 
   // Casse e barili usano modelli locali; i vecchi solidi restano solo come fallback.

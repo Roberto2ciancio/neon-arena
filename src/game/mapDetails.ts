@@ -27,34 +27,6 @@ function addInstances(group: THREE.Group, geometry: THREE.BufferGeometry, materi
   group.add(mesh)
 }
 
-function addStructuralFrames(group: THREE.Group, map: MapDefinition): void {
-  const metal = new THREE.MeshStandardMaterial({ color: 0x252d32, metalness: 0.85, roughness: 0.34 })
-  const box = new THREE.BoxGeometry(1, 1, 1)
-  const covers: InstanceTransform[] = []
-  const caps: InstanceTransform[] = []
-  for (const obstacle of map.obstacles) {
-    if (obstacle.style === 'cover') {
-      for (const xSide of [-1, 1]) {
-        for (const zSide of [-1, 1]) {
-          covers.push({
-            position: [obstacle.x + xSide * (obstacle.width / 2 - 0.05), obstacle.height / 2, obstacle.z + zSide * (obstacle.depth / 2 - 0.05)],
-            scale: [0.09, obstacle.height + 0.08, 0.09],
-          })
-        }
-      }
-      for (const y of [0.08, obstacle.height - 0.08]) {
-        for (const side of [-1, 1]) {
-          covers.push({ position: [obstacle.x, y, obstacle.z + side * obstacle.depth / 2], scale: [obstacle.width, 0.08, 0.08] })
-          covers.push({ position: [obstacle.x + side * obstacle.width / 2, y, obstacle.z], scale: [0.08, 0.08, obstacle.depth] })
-        }
-      }
-    }
-    if (obstacle.style === 'wall') caps.push({ position: [obstacle.x, obstacle.height + 0.035, obstacle.z], scale: [obstacle.width + 0.1, 0.07, obstacle.depth + 0.1] })
-  }
-  addInstances(group, box, metal, covers)
-  addInstances(group, box, metal, caps)
-}
-
 function addStation(group: THREE.Group, map: MapDefinition): void {
   const railMaterial = new THREE.MeshStandardMaterial({ color: 0x71777a, metalness: 0.95, roughness: 0.24 })
   const sleeperMaterial = new THREE.MeshStandardMaterial({ color: 0x292421, roughness: 0.92 })
@@ -334,7 +306,6 @@ function addStationSpawnFacade(group: THREE.Group): void {
 }
 
 export function addMapDetails(group: THREE.Group, map: MapDefinition): void {
-  addStructuralFrames(group, map)
   addContainerDetails(group, map)
   addFacadeDetails(group, map)
   addGroundWear(group, map)
