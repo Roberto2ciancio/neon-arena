@@ -130,7 +130,7 @@ export interface HudData {
     team: { name: string; health: number; status: 'alive' | 'down' | 'dead' }[]
   }
   tct?: TctHudData
-  performance?: { fps: number; drawCalls: number }
+  performance?: { fps: number; drawCalls: number; renderScale: number; p95Ms: number; atScaleFloor: boolean }
 }
 
 export interface RunResult {

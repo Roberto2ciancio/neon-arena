@@ -19,6 +19,9 @@ import { animateEmbers, LIGHT_SHAFT_TAG } from './atmosphere'
 import { DecalEffects } from './decals'
 import { getGraphicsSettings } from './graphics'
 import type { GraphicsQuality } from './graphics'
+import { FrameStats } from './frameStats'
+import type { FrameSummary } from './frameStats'
+import { DynamicResolution } from './dynamicResolution'
 import { raycastObstacles } from './collision'
 import type { CollisionObstacle } from './collision'
 import { getGroundHeight, resolveBodyCollisions } from './world'
@@ -166,6 +169,9 @@ export class TctGame implements TouchTarget {
   private animationId = 0
   private lastTime = performance.now()
   private fps = 60
+  private p95Ms = 0
+  private readonly frameStats = new FrameStats()
+  private readonly resolution = new DynamicResolution(getGraphicsSettings('medium').renderScale, window.devicePixelRatio || 1)
   private fpsTimer = 0
   private fpsFrames = 0
 
@@ -206,11 +212,23 @@ export class TctGame implements TouchTarget {
     this.adsSensitivity = settings.adsSensitivity
   }
 
+  /** Statistiche dei frame giocati dall'ultimo azzeramento (benchmark). */
+  getFrameSummary(): FrameSummary {
+    return this.frameStats.summary()
+  }
+
+  resetFrameStats(): void {
+    this.frameStats.reset()
+  }
+
   setGraphicsQuality(quality: GraphicsQuality): void {
     setMenuBasicMaterials(this.mapContent.group, false)
     this.graphicsQuality = quality
     const settings = getGraphicsSettings(quality)
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, settings.renderScale.max))
+    // Il preset fissa l'intervallo; dentro di esso decide la risoluzione dinamica.
+    this.resolution.reset(settings.renderScale)
+    this.renderer.setPixelRatio(this.resolution.pixelRatio)
+    this.pipeline.setSharpen(0)
     this.pipeline.setQuality(quality)
     this.resize()
     this.renderer.shadowMap.enabled = settings.shadows
@@ -989,7 +1007,7 @@ export class TctGame implements TouchTarget {
       weaponSlots: this.weapons.hudSlots,
       stance: this.controller.sliding ? 'slide' : this.controller.crouched ? 'crouch' : 'stand',
       powerUps: [],
-      performance: { fps: this.fps, drawCalls: this.renderer.info.render.calls },
+      performance: { fps: this.fps, drawCalls: this.renderer.info.render.calls, renderScale: this.resolution.pixelRatio, p95Ms: this.p95Ms, atScaleFloor: this.resolution.atFloor },
       tct: {
         teamScore: this.teamScore,
         enemyScore: this.enemyScore,
@@ -1043,10 +1061,17 @@ export class TctGame implements TouchTarget {
         this.animationId = requestAnimationFrame(this.animate)
         return
       }
+      if (this.inMatch) {
+        const frameMs = frameDuration * 1000
+        this.frameStats.push(frameMs)
+        const pixelRatio = this.resolution.sample(frameMs, time)
+        if (pixelRatio !== null) this.pipeline.applyPixelRatio(pixelRatio, window.devicePixelRatio || 1)
+      }
       this.fpsTimer += frameDuration
       this.fpsFrames += 1
       if (this.fpsTimer >= 0.5) {
         this.fps = Math.round(this.fpsFrames / this.fpsTimer)
+        this.p95Ms = this.frameStats.summary().p95Ms
         this.fpsTimer = 0
         this.fpsFrames = 0
       }

@@ -50,11 +50,24 @@ describe('risoluzione dinamica', () => {
     expect(changes).toEqual([])
   })
 
-  it('ignora i frame oltre 250 ms (scheda in secondo piano, pausa)', () => {
+  it('ignora un frame isolato oltre 250 ms (ritorno da scheda in secondo piano o pausa)', () => {
     const resolution = new DynamicResolution({ min: 0.7, max: 1 }, 1)
-    const { changes } = run(resolution, 1000, 20)
-    expect(changes).toEqual([])
+    let now = 0
+    for (let round = 0; round < 10; round += 1) {
+      for (let frame = 0; frame < 60; frame += 1) {
+        now += 16
+        expect(resolution.sample(16, now)).toBeNull()
+      }
+      now += 5000
+      expect(resolution.sample(5000, now)).toBeNull()
+    }
     expect(resolution.pixelRatio).toBe(1)
+  })
+
+  it('una serie di frame lentissimi conta: su un PC molto lento la risoluzione scende', () => {
+    const resolution = new DynamicResolution({ min: 0.7, max: 1 }, 1)
+    run(resolution, 400, 30)
+    expect(resolution.pixelRatio).toBeCloseTo(0.7, 5)
   })
 
   it('dopo un cambio attende un secondo prima del successivo', () => {

@@ -1569,3 +1569,38 @@ test('Metro 7: si scende a piedi nel mezzanino sotterraneo e si risale', async (
   await expect(page.locator('#app')).toHaveAttribute('data-state', 'menu')
   expect(errors).toEqual([])
 })
+
+test.describe('risoluzione dinamica', () => {
+  test.use({ deviceScaleFactor: 2 })
+
+  test('risoluzione dinamica in partita: canvas coerente, ridimensionamento e cambio preset', async ({ page }) => {
+    await page.addInitScript(() => window.localStorage.setItem('neon-arena:graphics:v1', 'high'))
+    await page.goto('/')
+    await page.getByRole('button', { name: 'INIZIA RUN' }).click()
+    await expect(page.locator('#app')).toHaveAttribute('data-state', 'playing')
+    const read = () => page.evaluate(() => {
+      const game = (window as any).__neonArena.game
+      const canvas = game.renderer.domElement as HTMLCanvasElement
+      return { ratio: game.renderer.getPixelRatio() as number, width: canvas.width, cssWidth: canvas.clientWidth, height: canvas.height, cssHeight: canvas.clientHeight }
+    })
+    // Il rendering software è lento: la scala scende sotto il massimo dell'alto (1,5) ma mai sotto il minimo.
+    await expect.poll(async () => (await read()).ratio, { timeout: 20000 }).toBeLessThan(1.5)
+    const first = await read()
+    expect(first.ratio).toBeGreaterThanOrEqual(0.85)
+    expect(Math.abs(first.width - first.cssWidth * first.ratio)).toBeLessThanOrEqual(1)
+    await expect(page.locator('#performance-stats')).toContainText('%')
+
+    await page.setViewportSize({ width: 900, height: 600 })
+    await expect.poll(async () => (await read()).cssWidth).toBe(900)
+    const resized = await read()
+    expect(Math.abs(resized.width - resized.cssWidth * resized.ratio)).toBeLessThanOrEqual(1)
+    expect(Math.abs(resized.height - resized.cssHeight * resized.ratio)).toBeLessThanOrEqual(1)
+
+    const afterPreset = await page.evaluate(() => {
+      const game = (window as any).__neonArena.game
+      game.setGraphicsQuality('low')
+      return game.renderer.getPixelRatio() as number
+    })
+    expect(afterPreset).toBe(1)
+  })
+})

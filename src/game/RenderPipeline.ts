@@ -38,6 +38,7 @@ const FinishShader = {
     focusBlur: { value: 0 },
     time: { value: 0 },
     resolution: { value: new THREE.Vector2(1, 1) },
+    sharpen: { value: 0 },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -63,6 +64,7 @@ const FinishShader = {
     uniform float aberration;
     uniform float time;
     uniform vec2 resolution;
+    uniform float sharpen;
     varying vec2 vUv;
 
     float hash(vec2 p) {
@@ -92,6 +94,13 @@ const FinishShader = {
         vec2 shift = offset * aberration * dist * 0.025;
         color.r = texture2D(tDiffuse, vUv + shift).r;
         color.b = texture2D(tDiffuse, vUv - shift).b;
+      }
+      // Risoluzione dinamica sotto quella nativa: maschera di contrasto a croce per non perdere nitidezza.
+      if (sharpen > 0.0) {
+        vec2 texel = 1.0 / resolution;
+        vec3 around = texture2D(tDiffuse, vUv + vec2(texel.x, 0.0)).rgb + texture2D(tDiffuse, vUv - vec2(texel.x, 0.0)).rgb
+          + texture2D(tDiffuse, vUv + vec2(0.0, texel.y)).rgb + texture2D(tDiffuse, vUv - vec2(0.0, texel.y)).rgb;
+        color = max(color + (color * 4.0 - around) * sharpen * 0.25, vec3(0.0));
       }
       color = sRGBTransferOETF(vec4(ACESFilmicToneMapping(color), 1.0)).rgb;
       color = color * gain + lift * (1.0 - color);
@@ -196,6 +205,22 @@ export class RenderPipeline {
   /** Mira 0–1: sfoca l'arma in primo piano (solo con la profondità di campo attiva). */
   setFocusBlur(amount: number): void {
     this.finish.uniforms.focusBlur!.value = this.effects.depthOfField ? Math.max(0, Math.min(1, amount)) : 0
+  }
+
+  /** Nitidezza in uscita 0–1 (uniform: nessuna ricompilazione). */
+  setSharpen(amount: number): void {
+    this.finish.uniforms.sharpen!.value = Math.max(0, Math.min(1, amount))
+  }
+
+  /**
+   * Risoluzione dinamica: cambia solo il pixel ratio (canvas e buffer di composizione),
+   * con una nitidezza proporzionale a quanto si scende sotto la risoluzione nativa.
+   */
+  applyPixelRatio(pixelRatio: number, devicePixelRatio: number): void {
+    this.renderer.setPixelRatio(pixelRatio)
+    this.renderer.setSize(this.width, this.height)
+    this.setSize(this.width, this.height)
+    this.setSharpen(Math.min(0.6, Math.max(0, (1 - pixelRatio / Math.max(devicePixelRatio, 0.01)) * 2)))
   }
 
   /** Intensità 0–1 dell'aberrazione cromatica (ferite). */

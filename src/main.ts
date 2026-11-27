@@ -452,9 +452,9 @@ function updateHud(data: HudData): void {
   const healthPercentage = Math.max(0, (data.health / data.maxHealth) * 100)
   setText(hudEl('health-text'), `${Math.ceil(data.health)} / ${data.maxHealth}`)
   if (data.performance) {
-    setText(hudEl('performance-stats'), `${data.performance.fps} FPS · ${data.performance.drawCalls} DC`)
+    setText(hudEl('performance-stats'), `${data.performance.fps} FPS · ${data.performance.drawCalls} DC · ${Math.round(data.performance.renderScale * 100)}%`)
     if (currentState === 'playing') {
-      const nextQuality = automaticQuality.sample(graphicsQuality, data.performance.fps, performance.now())
+      const nextQuality = automaticQuality.sample(graphicsQuality, data.performance.fps, performance.now(), data.performance.atScaleFloor)
       if (nextQuality) applyGraphicsQuality(nextQuality, true)
     }
   }

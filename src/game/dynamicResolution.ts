@@ -11,8 +11,12 @@ const SLOW_MS = 18
 const FAST_MS = 15
 const DOWN_WAIT_MS = 1000
 const UP_WAIT_MS = 2000
-/** Frame più lunghi sono pause o schede in secondo piano, non carico di rendering. */
-const IGNORE_ABOVE_MS = 250
+/**
+ * Un frame isolato più lungo è una pausa o una scheda in secondo piano, non carico di rendering;
+ * dal terzo di fila invece il PC è davvero lento e conta (limitato a questo valore).
+ */
+const LONG_FRAME_MS = 250
+const LONG_STREAK_COUNTS = 3
 
 /**
  * Pixel ratio adattivo: scende a passi quando i frame sono lenti e risale quando c'è margine,
@@ -23,6 +27,7 @@ export class DynamicResolution {
   private current: number
   private readonly samples: number[] = []
   private lastChange: number | null = null
+  private longStreak = 0
 
   constructor(range: RenderScaleRange, private readonly devicePixelRatio: number) {
     this.range = range
@@ -42,7 +47,14 @@ export class DynamicResolution {
   }
 
   sample(frameMs: number, now: number): number | null {
-    if (!Number.isFinite(frameMs) || frameMs <= 0 || frameMs > IGNORE_ABOVE_MS) return null
+    if (!Number.isFinite(frameMs) || frameMs <= 0) return null
+    if (frameMs > LONG_FRAME_MS) {
+      this.longStreak += 1
+      if (this.longStreak < LONG_STREAK_COUNTS) return null
+      frameMs = LONG_FRAME_MS
+    } else {
+      this.longStreak = 0
+    }
     if (this.lastChange === null) this.lastChange = now
     this.samples.push(frameMs)
     if (this.samples.length > WINDOW) this.samples.shift()
@@ -64,5 +76,6 @@ export class DynamicResolution {
     this.current = this.ceiling
     this.samples.length = 0
     this.lastChange = null
+    this.longStreak = 0
   }
 }
