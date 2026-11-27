@@ -17,6 +17,22 @@ interface ZombieRuntime {
   current: ZombieClip | null
   materials: THREE.MeshStandardMaterial[]
   sourceMaterial: THREE.MeshStandardMaterial
+  /** Tempo accumulato dai frame in cui l'animazione non è stata aggiornata. */
+  pending: number
+  tick: number
+}
+
+/** Oltre queste distanze (m) l'animazione si aggiorna a metà e a un quarto della frequenza. */
+const FULL_RATE_DISTANCE = 12
+const HALF_RATE_DISTANCE = 30
+
+/**
+ * Ogni quanti frame aggiornare lo scheletro: lo zombie vicino e in vista si muove fluido,
+ * quello lontano o fuori schermo costa un quarto (il tempo saltato non si perde).
+ */
+export function getAnimationStep(distance: number, onScreen: boolean): number {
+  if (!onScreen || distance >= HALF_RATE_DISTANCE) return 4
+  return distance < FULL_RATE_DISTANCE ? 1 : 2
 }
 
 let asset: GLTF | null = null
@@ -72,7 +88,8 @@ export function enhanceEnemyModel(model: EnemyModel, kind: EnemyKind, color: num
   const mixer = new THREE.AnimationMixer(visual)
   const actions: ZombieRuntime['actions'] = {}
   for (const clip of asset.animations) actions[clip.name as ZombieClip] = mixer.clipAction(clip)
-  const runtime: ZombieRuntime = { mixer, actions, current: null, materials, sourceMaterial: model.body.material }
+  // Fase casuale: gli zombie lontani non si aggiornano tutti nello stesso frame.
+  const runtime: ZombieRuntime = { mixer, actions, current: null, materials, sourceMaterial: model.body.material, pending: 0, tick: Math.floor(Math.random() * 4) }
   group.userData[RUNTIME_KEY] = runtime
   setRealisticClip(model, 'IDLE')
   return model
@@ -93,14 +110,18 @@ export function setRealisticClip(model: EnemyModel, name: ZombieClip): void {
   runtime.current = name
 }
 
-export function updateRealisticEnemyMixer(model: EnemyModel, delta: number): void {
+export function updateRealisticEnemyMixer(model: EnemyModel, delta: number, step = 1): void {
   const runtime = model.group.userData[RUNTIME_KEY] as ZombieRuntime | undefined
   if (!runtime) return
   for (const material of runtime.materials) {
     material.emissive.copy(runtime.sourceMaterial.emissive)
     material.emissiveIntensity = runtime.sourceMaterial.emissiveIntensity * 0.45
   }
-  runtime.mixer.update(delta)
+  runtime.pending += delta
+  runtime.tick += 1
+  if (runtime.tick % Math.max(1, step) !== 0) return
+  runtime.mixer.update(runtime.pending)
+  runtime.pending = 0
 }
 
 export function isRealisticEnemy(model: EnemyModel): boolean {

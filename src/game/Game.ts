@@ -101,7 +101,7 @@ import { FIELD_ATTACHMENTS, MAPS, STATION_13, STATION_COSTS } from './maps'
 import type { MapDefinition, PurchasableWeapon, StationDefinition } from './maps'
 import { createEnemyModel, getTorsoPitch } from './models'
 import type { EnemyModel } from './models'
-import { isRealisticEnemy, selectRealisticClip, setRealisticClip, updateRealisticEnemyMixer } from './realisticEnemies'
+import { getAnimationStep, isRealisticEnemy, selectRealisticClip, setRealisticClip, updateRealisticEnemyMixer } from './realisticEnemies'
 import { applyUpgrade, createBaseStats, FIRST_LEVEL_XP, getNextLevelXp, getUpgradeChoices, UPGRADE_KEYS } from './upgrades'
 import { WEAPONS } from './weapons'
 import type { WeaponId } from './weapons'
@@ -554,6 +554,10 @@ export class Game implements TouchTarget {
   private animationId = 0
   private lastTime = performance.now()
   private fps = 60
+  /** Inquadratura del frame per decidere quali zombie animare a piena frequenza. */
+  private readonly animationFrustum = new THREE.Frustum()
+  private readonly animationMatrix = new THREE.Matrix4()
+  private readonly animationSphere = new THREE.Sphere(new THREE.Vector3(), 1.6)
   private benchmarkMode = false
   private p95Ms = 0
   private readonly frameStats = new FrameStats()
@@ -2225,9 +2229,22 @@ export class Game implements TouchTarget {
     this.killDestroyedEnemies()
   }
 
+  private updateAnimationFrustum(): void {
+    this.camera.updateMatrixWorld()
+    this.animationMatrix.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse)
+    this.animationFrustum.setFromProjectionMatrix(this.animationMatrix)
+  }
+
+  private animationStepFor(position: THREE.Vector3): number {
+    this.animationSphere.center.set(position.x, position.y + 1, position.z)
+    const distance = Math.hypot(position.x - this.player.x, position.z - this.player.z)
+    return getAnimationStep(distance, this.animationFrustum.intersectsSphere(this.animationSphere))
+  }
+
   private updateEnemies(delta: number): void {
+    this.updateAnimationFrustum()
     for (const enemy of this.enemies) {
-      updateRealisticEnemyMixer(enemy.model, delta)
+      updateRealisticEnemyMixer(enemy.model, delta, this.animationStepFor(enemy.model.group.position))
       enemy.attackCooldown -= delta
       enemy.specialCooldown -= delta
       enemy.slowTimer = Math.max(0, enemy.slowTimer - delta)
@@ -4392,6 +4409,7 @@ export class Game implements TouchTarget {
 
   /** Client: zombie replicati, interpolati verso lo stato dell'host e animati in locale. */
   private updateReplicas(delta: number): void {
+    this.updateAnimationFrustum()
     const blend = 1 - Math.exp(-12 * delta)
     for (const enemy of this.enemies) {
       if (enemy.spawnTimer > 0) {
@@ -4408,7 +4426,7 @@ export class Game implements TouchTarget {
       enemy.model.body.material.emissive.setHex(enemy.hitFlash > 0 ? 0x882233 : enemy.golden ? 0xb88a00 : enemy.elite ? 0x7a5200 : 0x000000)
       enemy.model.body.material.emissiveIntensity = enemy.hitFlash > 0 ? 1.8 : eliteGlow
       const speed = before.distanceTo(enemy.model.group.position) / Math.max(delta, 0.001)
-      updateRealisticEnemyMixer(enemy.model, delta)
+      updateRealisticEnemyMixer(enemy.model, delta, this.animationStepFor(enemy.model.group.position))
       setRealisticClip(enemy.model, selectRealisticClip({ spawnTimer: enemy.spawnTimer, attackAnim: enemy.attackAnim, hitFlash: enemy.hitFlash, moving: speed > 0.08, running: speed > 3.4 }))
       const walk = Math.sin(this.elapsed * 7 + enemy.phase) * Math.min(1, speed / 2) * 0.6
       enemy.model.leftLeg.rotation.x = walk
