@@ -14,7 +14,8 @@ import { createEnvironmentModel } from './environmentAssets'
 import { getPhotographicMaterialMaps } from './textureAssets'
 import { addStructureMeshes, createSky, createSkyline } from './structureRendering'
 import { createOvercastSky, createRuinedSkyline } from './ruinedSkyline'
-import { createCorrugatedContainerGeometry, createDamagedWallGeometry, createJerseyBarrierGeometry, kitTransform } from './worldKit'
+import { createCorrugatedContainerGeometry, createDamagedWallGeometry, createDebrisGeometry, createJerseyBarrierGeometry, DEBRIS_KINDS, kitTransform, placeDebris } from './worldKit'
+import type { DebrisKind } from './worldKit'
 
 export interface BuiltDoor {
   definition: MapDoorDefinition
@@ -94,7 +95,8 @@ function createWeather(theme: MapTheme, extent: number): THREE.Points | null {
 
 export const WEATHER_HEIGHT = 24
 
-const CONTAINER_COLORS = [0x8c2f2a, 0x2d5f7a, 0x3f6e3a, 0xa3742a, 0x5a3d7a]
+// Vernici spente e arrugginite: rosso ossido, blu sbiadito, verde militare, ocra, grigio.
+const CONTAINER_COLORS = [0x6e2e26, 0x34505e, 0x46553a, 0x86653a, 0x55534e]
 
 function createContainerTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas')
@@ -561,6 +563,31 @@ export function buildMap(map: MapDefinition, lighting: MapLighting = DEFAULT_LIG
   }
 
   addMapDetails(group, map)
+
+  // Detriti decorativi (nessuna collisione): un InstancedMesh per tipo, ombre solo ricevute.
+  const debrisMaterials: Record<DebrisKind, THREE.Material> = {
+    rubble: new THREE.MeshStandardMaterial({ color: 0x8a867e, map: wallMaps.map, roughness: 0.95 }),
+    slab: new THREE.MeshStandardMaterial({ color: 0x9a968d, map: wallMaps.map, normalMap: wallMaps.normalMap, roughness: 0.92 }),
+    bags: new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.45, metalness: 0.05 }),
+    tire: new THREE.MeshStandardMaterial({ color: 0x121212, roughness: 0.95 }),
+  }
+  const debris = placeDebris(map, 1)
+  for (const kind of DEBRIS_KINDS) {
+    const pieces = debris.filter((piece) => piece.kind === kind)
+    if (pieces.length === 0) continue
+    const mesh = new THREE.InstancedMesh(createDebrisGeometry(kind), debrisMaterials[kind], pieces.length)
+    mesh.receiveShadow = true
+    pieces.forEach((piece, index) => {
+      transform.position.set(piece.x, -0.04, piece.z)
+      transform.rotation.set(0, piece.rotation, 0)
+      transform.scale.setScalar(piece.scale)
+      transform.updateMatrix()
+      mesh.setMatrixAt(index, transform.matrix)
+    })
+    mesh.instanceMatrix.needsUpdate = true
+    mesh.name = `debris-${kind}`
+    group.add(mesh)
+  }
 
   const dustPositions = new Float32Array(1200)
   for (let index = 0; index < dustPositions.length; index += 3) {

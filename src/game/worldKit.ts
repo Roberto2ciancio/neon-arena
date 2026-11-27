@@ -5,6 +5,8 @@
  */
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import type { MapDefinition } from './maps'
+import { getMapUnderground } from './mapGeometry'
 
 function seeded(seed: number): () => number {
   let state = seed >>> 0
@@ -97,4 +99,99 @@ export function kitTransform(target: THREE.Object3D, box: { x: number; z: number
   target.position.set(box.x, 0, box.z)
   target.rotation.set(0, alongZ ? Math.PI / 2 : 0, 0)
   target.scale.set(alongZ ? box.depth : box.width, box.height, alongZ ? box.width : box.depth)
+}
+
+export const DEBRIS_KINDS = ['rubble', 'slab', 'bags', 'tire'] as const
+export type DebrisKind = (typeof DEBRIS_KINDS)[number]
+
+export interface DebrisPlacement {
+  kind: DebrisKind
+  x: number
+  z: number
+  rotation: number
+  scale: number
+}
+
+/** Distanza minima dai punti di gioco (postazioni, porte, spawn, estrazione, generatore). */
+const DEBRIS_CLEARANCE = 1.5
+
+/**
+ * Detriti decorativi (nessuna collisione): macerie e lastre lungo i muri degli edifici e degli
+ * ostacoli, sacchi e pneumatici sparsi. Deterministico per mappa e seme.
+ */
+export function placeDebris(map: MapDefinition, seed: number): DebrisPlacement[] {
+  const random = seeded(seed * 104729 + map.arenaLimit * 31 + map.id.length)
+  const limit = map.arenaLimit - 0.5
+  const keepClear = [...map.stations, ...map.doors, map.playerSpawn, map.extraction, ...(map.generator ? [map.generator] : [])]
+  const boxes = [...map.obstacles, ...map.buildings]
+  const openings = getMapUnderground(map).openings
+  const target = Math.round(map.arenaLimit * 2.8)
+  const placed: DebrisPlacement[] = []
+  const free = (x: number, z: number) =>
+    Math.abs(x) < limit && Math.abs(z) < limit
+    && keepClear.every((spot) => Math.hypot(spot.x - x, spot.z - z) >= DEBRIS_CLEARANCE)
+    && boxes.every((box) => Math.abs(x - box.x) >= box.width / 2 + 0.3 || Math.abs(z - box.z) >= box.depth / 2 + 0.3)
+    && openings.every((o) => x <= o.minX - 0.8 || x >= o.maxX + 0.8 || z <= o.minZ - 0.8 || z >= o.maxZ + 0.8)
+    && placed.every((piece) => Math.hypot(piece.x - x, piece.z - z) >= 0.9)
+  const tryPlace = (kind: DebrisKind, x: number, z: number) => {
+    if (placed.length >= target || !free(x, z)) return
+    placed.push({ kind, x, z, rotation: random() * Math.PI * 2, scale: 0.7 + random() * 0.6 })
+  }
+  // Ai piedi dei muri: macerie e lastre cadute dagli edifici e dai muri.
+  const walls = [...map.buildings, ...map.obstacles.filter((obstacle) => obstacle.style === 'wall' || obstacle.style === 'container')]
+  for (let attempt = 0; attempt < target * 6 && placed.length < target * 0.6; attempt += 1) {
+    const box = walls[Math.floor(random() * walls.length)]
+    if (!box) break
+    const side = Math.floor(random() * 4)
+    const along = random() - 0.5
+    const out = 0.7 + random() * 1.2
+    const x = side < 2 ? box.x + along * box.width : box.x + (side === 2 ? 1 : -1) * (box.width / 2 + out)
+    const z = side < 2 ? box.z + (side === 0 ? 1 : -1) * (box.depth / 2 + out) : box.z + along * box.depth
+    tryPlace(random() < 0.62 ? 'rubble' : 'slab', x, z)
+  }
+  // Sparsi: sacchi della spazzatura, pneumatici, qualche maceria.
+  for (let attempt = 0; attempt < target * 8 && placed.length < target; attempt += 1) {
+    const roll = random()
+    tryPlace(roll < 0.4 ? 'bags' : roll < 0.7 ? 'tire' : roll < 0.85 ? 'rubble' : 'slab', (random() * 2 - 1) * limit, (random() * 2 - 1) * limit)
+  }
+  return placed
+}
+
+/** Geometria di un tipo di detrito, alta al massimo 0,4 m: si attraversa, non deve sembrare un muro. */
+export function createDebrisGeometry(kind: DebrisKind): THREE.BufferGeometry {
+  const random = seeded(DEBRIS_KINDS.indexOf(kind) + 101)
+  const parts: THREE.BufferGeometry[] = []
+  if (kind === 'rubble') {
+    for (let chunk = 0; chunk < 7; chunk += 1) {
+      const size = 0.12 + random() * 0.16
+      const piece = new THREE.DodecahedronGeometry(size, 0)
+      piece.scale(1, 0.6 + random() * 0.4, 1 + random() * 0.5)
+      piece.rotateY(random() * Math.PI)
+      const radius = random() * 0.45
+      const angle = random() * Math.PI * 2
+      piece.translate(Math.cos(angle) * radius, size * 0.45 + (chunk < 2 ? 0.08 : 0), Math.sin(angle) * radius)
+      parts.push(piece)
+    }
+  } else if (kind === 'slab') {
+    const slab = new THREE.BoxGeometry(1.2, 0.1, 0.8)
+    slab.rotateZ(0.2)
+    slab.translate(0, 0.17, 0)
+    parts.push(slab)
+    const chip = new THREE.DodecahedronGeometry(0.14, 0)
+    chip.translate(0.55, 0.08, 0.2)
+    parts.push(chip)
+  } else if (kind === 'bags') {
+    for (let bag = 0; bag < 3; bag += 1) {
+      const sack = new THREE.IcosahedronGeometry(0.26, 1)
+      sack.scale(1, 0.7, 0.85)
+      sack.translate((bag - 1) * 0.38 + random() * 0.1, 0.17, (random() - 0.5) * 0.3)
+      parts.push(sack)
+    }
+  } else {
+    const tire = new THREE.TorusGeometry(0.3, 0.11, 6, 14)
+    tire.rotateX(Math.PI / 2)
+    tire.translate(0, 0.11, 0)
+    parts.push(tire)
+  }
+  return merge(parts)
 }

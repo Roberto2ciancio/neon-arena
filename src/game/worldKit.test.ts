@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
-import { createCorrugatedContainerGeometry, createDamagedWallGeometry, createJerseyBarrierGeometry, kitTransform } from './worldKit'
+import { createCorrugatedContainerGeometry, createDamagedWallGeometry, createJerseyBarrierGeometry, DEBRIS_KINDS, kitTransform, placeDebris } from './worldKit'
+import { MAPS } from './maps'
+import { getMapUnderground } from './mapGeometry'
 
 const triangles = (geometry: THREE.BufferGeometry) => (geometry.index ? geometry.index.count : geometry.getAttribute('position').count) / 3
 
@@ -63,5 +65,43 @@ describe('kit del mondo: pezzi unitari', () => {
     kitTransform(transform, { x: 0, z: 0, width: 5, height: 1, depth: 0.5 })
     expect(transform.rotation.y).toBe(0)
     expect(transform.scale.toArray()).toEqual([5, 1, 0.5])
+  })
+})
+
+describe('kit del mondo: detriti', () => {
+  const near = (a: { x: number; z: number }, b: { x: number; z: number }, distance: number) => Math.hypot(a.x - b.x, a.z - b.z) < distance
+
+  it('mai sopra postazioni, porte, spawn, estrazione e generatore', () => {
+    for (const map of MAPS) {
+      const debris = placeDebris(map, 1)
+      expect(debris.length).toBeGreaterThan(map.arenaLimit)
+      expect(debris.length).toBeLessThanOrEqual(map.arenaLimit * 3)
+      const keepClear = [...map.stations, ...map.doors, map.playerSpawn, map.extraction, ...(map.generator ? [map.generator] : [])]
+      for (const piece of debris) for (const spot of keepClear) expect(near(piece, spot, 1.5)).toBe(false)
+    }
+  })
+
+  it('mai dentro ostacoli, edifici o aperture del sottosuolo, e sempre dentro l’arena', () => {
+    for (const map of MAPS) {
+      const openings = getMapUnderground(map).openings
+      for (const piece of placeDebris(map, 1)) {
+        expect(Math.abs(piece.x)).toBeLessThan(map.arenaLimit - 0.5)
+        expect(Math.abs(piece.z)).toBeLessThan(map.arenaLimit - 0.5)
+        for (const box of [...map.obstacles, ...map.buildings]) {
+          const inside = Math.abs(piece.x - box.x) < box.width / 2 + 0.3 && Math.abs(piece.z - box.z) < box.depth / 2 + 0.3
+          expect(inside, `${map.id}: ${piece.kind} dentro ${box.id}`).toBe(false)
+        }
+        for (const opening of openings) {
+          const inside = piece.x > opening.minX - 0.8 && piece.x < opening.maxX + 0.8 && piece.z > opening.minZ - 0.8 && piece.z < opening.maxZ + 0.8
+          expect(inside).toBe(false)
+        }
+      }
+    }
+  })
+
+  it('è deterministico e usa tutti i tipi di detrito', () => {
+    const a = placeDebris(MAPS[0], 3)
+    expect(placeDebris(MAPS[0], 3)).toEqual(a)
+    expect(new Set(a.map((piece) => piece.kind))).toEqual(new Set(DEBRIS_KINDS))
   })
 })
