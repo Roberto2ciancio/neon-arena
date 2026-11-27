@@ -20,6 +20,9 @@ import { TctGame } from './game/TctGame'
 import type { TctResult } from './game/TctGame'
 import { MAPS, STATION_13 } from './game/maps'
 import { normalizeGraphicsQuality } from './game/graphics'
+import { runBenchmark } from './game/benchmark'
+import type { BenchmarkHost, BenchmarkResult } from './game/benchmark'
+import type { EnemyKind } from './game/types'
 import type { GraphicsQuality } from './game/graphics'
 import { AutomaticQuality } from './game/automaticQuality'
 import { META_COSTS, META_UPGRADES, MAX_META_LEVEL, getMetaBonuses, loadProgress, purchaseMetaUpgrade, recordRun, recordTctMatch, saveProgress } from './game/progression'
@@ -1929,6 +1932,65 @@ byId<HTMLInputElement>('account-hidden').addEventListener('change', async (event
 
 for (const button of staticButtons) button.disabled = initiallyDisabledButtons.has(button)
 byId<HTMLButtonElement>('start-button').disabled = false
+
+/** Benchmark da URL: `?bench=all` o `?bench=<mappa>`, opzionali `&quality=` e `&seconds=`. */
+const BENCHMARK_KINDS: readonly EnemyKind[] = ['walker', 'runner', 'armored', 'brute', 'crawler', 'spitter']
+
+async function startBenchmarkFromUrl(): Promise<void> {
+  const params = new URLSearchParams(window.location.search)
+  const target = params.get('bench')
+  if (!target) return
+  const output = byId('bench-result')
+  const maps = target === 'all' ? [...MAPS] : MAPS.filter((map) => map.id === target)
+  if (maps.length === 0) {
+    output.textContent = `BENCHMARK: mappa sconosciuta "${target}"`
+    output.classList.remove('hidden')
+    return
+  }
+  const quality = normalizeGraphicsQuality(params.get('quality') ?? graphicsQuality)
+  const seconds = Math.max(1, Number(params.get('seconds')) || 30)
+  const previousQuality = graphicsQuality
+  let spawnIndex = 0
+  const host: BenchmarkHost = {
+    startMap: (map, mapQuality) => {
+      applyGraphicsQuality(mapQuality)
+      game.start(getMetaBonuses(progress), map, currentLoadout(), { foundLore })
+    },
+    place: (point) => game.debugPlace(point.x, point.y, point.z, point.yaw, point.pitch),
+    spawn: (count) => {
+      for (let index = 0; index < count; index += 1) game.debugSpawn(BENCHMARK_KINDS[spawnIndex++ % BENCHMARK_KINDS.length]!, 1)
+    },
+    frameSummary: () => game.getFrameSummary(),
+    resetFrames: () => game.resetFrameStats(),
+    renderInfo: () => game.getRenderInfo(),
+    stop: () => game.returnToMenu(),
+    nextFrame: () => new Promise((resolve) => requestAnimationFrame(resolve)),
+    userAgent: navigator.userAgent,
+  }
+  output.textContent = `BENCHMARK IN CORSO // ${maps.length} MAPPE // ${quality.toUpperCase()} // tieni la finestra in primo piano`
+  output.classList.remove('hidden')
+  game.setAudioMuted(true)
+  game.setBenchmarkMode(true)
+  let results: BenchmarkResult[] = []
+  try {
+    results = await runBenchmark(host, maps, quality, seconds)
+  } finally {
+    game.setBenchmarkMode(false)
+    game.setAudioMuted(false)
+    applyGraphicsQuality(previousQuality)
+  }
+  Object.assign(window, { __benchResult: results })
+  console.table(results.map((result) => ({ mappa: result.mapId, fps: result.summary.averageFps.toFixed(1), low1: result.summary.lowFps1.toFixed(1), p95: result.summary.p95Ms.toFixed(1), dc: result.drawCallsMax, tri: result.trianglesMax, scala: result.renderScaleAverage.toFixed(2), shader: result.shaderCompileMs.toFixed(0) })))
+  output.textContent = [
+    `BENCHMARK // ${quality.toUpperCase()} // ${seconds}s per mappa`,
+    'mappa            fps   1%low  p95ms  draw  triangoli  scala  primo frame',
+    ...results.map((result) => `${result.mapId.padEnd(15)} ${result.summary.averageFps.toFixed(1).padStart(5)} ${result.summary.lowFps1.toFixed(1).padStart(6)} ${result.summary.p95Ms.toFixed(1).padStart(6)} ${String(result.drawCallsMax).padStart(5)} ${String(result.trianglesMax).padStart(10)} ${result.renderScaleAverage.toFixed(2).padStart(6)} ${result.shaderCompileMs.toFixed(0).padStart(8)}ms`),
+    '',
+    JSON.stringify(results),
+  ].join('\n')
+}
+
+void startBenchmarkFromUrl()
 
 if (import.meta.hot) import.meta.hot.dispose(() => {
   session?.close()

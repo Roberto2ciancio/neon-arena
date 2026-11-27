@@ -1604,3 +1604,21 @@ test.describe('risoluzione dinamica', () => {
     expect(afterPreset).toBe(1)
   })
 })
+
+test('benchmark breve da URL: risultati in pagina e preset dell’utente ripristinato', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.addInitScript(() => window.localStorage.setItem('neon-arena:graphics:v1', 'medium'))
+  await page.goto('/?bench=station-13&seconds=3&quality=low')
+  await expect.poll(() => page.evaluate(() => (window as any).__benchResult?.length ?? 0), { timeout: 60000 }).toBe(1)
+  const result = await page.evaluate(() => (window as any).__benchResult[0])
+  expect(result.mapId).toBe('station-13')
+  expect(result.quality).toBe('low')
+  expect(result.summary.averageFps).toBeGreaterThan(0)
+  expect(result.drawCallsMax).toBeGreaterThan(0)
+  await expect(page.locator('#bench-result')).toBeVisible()
+  await expect(page.locator('#bench-result')).toContainText('station-13')
+  await expect(page.locator('#app')).toHaveAttribute('data-state', 'menu')
+  expect(await page.evaluate(() => window.localStorage.getItem('neon-arena:graphics:v1'))).toBe('medium')
+  expect(errors).toEqual([])
+})

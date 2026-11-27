@@ -553,6 +553,7 @@ export class Game implements TouchTarget {
   private animationId = 0
   private lastTime = performance.now()
   private fps = 60
+  private benchmarkMode = false
   private p95Ms = 0
   private readonly frameStats = new FrameStats()
   private readonly resolution = new DynamicResolution(getGraphicsSettings('medium').renderScale, window.devicePixelRatio || 1)
@@ -624,6 +625,11 @@ export class Game implements TouchTarget {
     this.goreLevel = normalizeGore(settings.gore)
     this.damageNumbers = settings.damageNumbers === true
     if (settings.reducedMotion) this.cameraShake = 0
+  }
+
+  /** Costo dell'ultimo frame disegnato (benchmark). */
+  getRenderInfo(): { calls: number; triangles: number; pixelRatio: number } {
+    return { calls: this.renderer.info.render.calls, triangles: this.renderer.info.render.triangles, pixelRatio: this.renderer.getPixelRatio() }
   }
 
   /** Statistiche dei frame giocati dall'ultimo azzeramento (benchmark). */
@@ -739,6 +745,18 @@ export class Game implements TouchTarget {
         this.cameraShake = Math.max(this.cameraShake, amount)
       },
     })
+  }
+
+  /** Benchmark: giocatore invulnerabile e niente pausa automatica (blur, puntatore). */
+  setBenchmarkMode(active: boolean): void {
+    this.benchmarkMode = active
+  }
+
+  /** Solo per test e benchmark: fa comparire subito `count` nemici del tipo indicato. */
+  debugSpawn(kind: EnemyKind, count: number): void {
+    for (let index = 0; index < count; index += 1) {
+      this.spawnEnemy(kind)
+    }
   }
 
   /** Solo per test e sviluppo: posiziona il giocatore e la visuale. */
@@ -3242,7 +3260,7 @@ export class Game implements TouchTarget {
 
   private damagePlayer(amount: number): void {
     if (this.state !== 'playing' && !(this.coop && this.state === 'paused')) return
-    if (this.invulnerability > 0 || this.activePowerUps.has('barrier') || this.coopStatus !== 'alive') return
+    if (this.benchmarkMode || this.invulnerability > 0 || this.activePowerUps.has('barrier') || this.coopStatus !== 'alive') return
     this.shieldDelay = 5
     if (this.shield > 0) {
       const absorbed = Math.min(this.shield, amount)
@@ -4812,7 +4830,7 @@ export class Game implements TouchTarget {
   }
 
   private readonly onPointerLockChange = (): void => {
-    if (!this.touchMode && this.state === 'playing' && document.pointerLockElement !== this.renderer.domElement) this.pause()
+    if (!this.touchMode && !this.benchmarkMode && this.state === 'playing' && document.pointerLockElement !== this.renderer.domElement) this.pause()
   }
 
   private readonly onContextMenu = (event: MouseEvent): void => event.preventDefault()
@@ -4821,7 +4839,7 @@ export class Game implements TouchTarget {
     this.firing = false
     this.aiming = false
     this.keys.clear()
-    if (this.state === 'playing') this.pause()
+    if (this.state === 'playing' && !this.benchmarkMode) this.pause()
   }
 
   // --- Controlli touch ---------------------------------------------------------------------
