@@ -11,6 +11,8 @@ export const HORROR_LIGHTING = {
   hemisphereIntensity: 0.55,
   /** La luna non proietta ombre: costerebbe ridisegnare tutta l'arena a ogni frame. */
   keyShadow: false,
+  /** Cielo coperto senza stelle e orizzonte di palazzi in rovina. */
+  overcastSky: true,
 } as const
 
 /** Torcia sulla camera: cono stretto, lunga portata, bordo morbido. */

@@ -13,6 +13,7 @@ import { addMapDetails } from './mapDetails'
 import { createEnvironmentModel } from './environmentAssets'
 import { getPhotographicMaterialMaps } from './textureAssets'
 import { addStructureMeshes, createSky, createSkyline } from './structureRendering'
+import { createOvercastSky, createRuinedSkyline } from './ruinedSkyline'
 
 export interface BuiltDoor {
   definition: MapDoorDefinition
@@ -295,6 +296,8 @@ function createDoorModel(width: number, height: number): THREE.Group {
 export interface MapLighting {
   hemisphereIntensity: number
   keyShadow: boolean
+  /** Cielo coperto e skyline in rovina (direzione horror); senza, cielo e skyline classici (TCT). */
+  overcastSky?: boolean
 }
 
 const DEFAULT_LIGHTING: MapLighting = { hemisphereIntensity: 2.1, keyShadow: true }
@@ -309,7 +312,8 @@ export function buildMap(map: MapDefinition, lighting: MapLighting = DEFAULT_LIG
   const extent = map.arenaLimit + 6
 
   const theme = map.theme ?? DEFAULT_THEME
-  group.add(createSky({ top: theme.skyTop, horizon: theme.skyHorizon, glow: theme.skyGlow }, map.id))
+  const skyColors = { top: theme.skyTop, horizon: theme.skyHorizon, glow: theme.skyGlow }
+  group.add(lighting.overcastSky ? createOvercastSky(skyColors) : createSky(skyColors, map.id))
   group.add(new THREE.HemisphereLight(theme.hemisphereSky, theme.hemisphereGround, lighting.hemisphereIntensity))
   const keyLight = new THREE.DirectionalLight(theme.keyLight, theme.keyIntensity)
   keyLight.position.set(-extent * 0.45, extent * 0.9, extent * 0.55)
@@ -327,7 +331,7 @@ export function buildMap(map: MapDefinition, lighting: MapLighting = DEFAULT_LIG
   const rimLight = new THREE.DirectionalLight(theme.rimLight, theme.rimIntensity)
   rimLight.position.set(extent * 0.6, extent * 0.4, -extent)
   group.add(rimLight)
-  group.add(createSkyline(map))
+  group.add(lighting.overcastSky ? createRuinedSkyline(map) : createSkyline(map))
 
   const groundSize = map.arenaLimit * 2 + 9
   const groundMaps = getPhotographicMaterialMaps('asphalt', groundSize / 3.5) ?? createIndustrialMaterialMaps(theme.ground[0], theme.ground[1], map.arenaLimit / 1.6)
