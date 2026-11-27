@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
-import { createCorrugatedContainerGeometry, createDamagedWallGeometry, createJerseyBarrierGeometry, DEBRIS_KINDS, kitTransform, placeDebris } from './worldKit'
+import { createCorrugatedContainerGeometry, createDamagedWallGeometry, createJerseyBarrierGeometry, createPropGeometry, createSandbagGeometry, createTentGeometry, DEBRIS_KINDS, kitTransform, placeDebris, PROP_KINDS } from './worldKit'
 import { MAPS } from './maps'
 import { getMapUnderground } from './mapGeometry'
 
@@ -103,5 +103,28 @@ describe('kit del mondo: detriti', () => {
     const a = placeDebris(MAPS[0], 3)
     expect(placeDebris(MAPS[0], 3)).toEqual(a)
     expect(new Set(a.map((piece) => piece.kind))).toEqual(new Set(DEBRIS_KINDS))
+  })
+})
+
+describe('kit del mondo: ospedale e quarantena', () => {
+  it('tenda e sacchi di sabbia nel cubo unitario e leggeri', () => {
+    for (const geometry of [createTentGeometry(), createSandbagGeometry()]) {
+      const box = expectUnitBox(geometry)
+      expect(box.max.y).toBeGreaterThan(0.95)
+      expect(triangles(geometry)).toBeLessThan(800)
+    }
+  })
+
+  it('oggetti di scena a misura reale, bassi e leggeri', () => {
+    for (const kind of PROP_KINDS) {
+      const geometry = createPropGeometry(kind)
+      geometry.computeBoundingBox()
+      const box = geometry.boundingBox!
+      expect(box.min.y).toBeGreaterThanOrEqual(-1e-6)
+      expect(box.max.y).toBeLessThanOrEqual(1.9)
+      expect(box.max.y).toBeGreaterThan(0.4)
+      expect(Math.max(box.max.x - box.min.x, box.max.z - box.min.z)).toBeLessThan(2.3)
+      expect(triangles(geometry)).toBeLessThan(1500)
+    }
   })
 })

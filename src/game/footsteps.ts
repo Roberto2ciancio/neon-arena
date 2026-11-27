@@ -28,6 +28,8 @@ const OBSTACLE_SURFACES: Record<MapDefinition['obstacles'][number]['style'], Sur
   cover: 'concrete',
   wall: 'concrete',
   pillar: 'concrete',
+  tent: 'dirt',
+  sandbags: 'gravel',
   container: 'metal',
   car: 'metal',
   crate: 'wood',

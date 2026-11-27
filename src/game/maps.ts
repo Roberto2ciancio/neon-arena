@@ -4,6 +4,7 @@ import { getDoorPoints, DOOR_OPENING } from './structures'
 import type { BuildingDefinition, Side } from './structures'
 import type { WeaponId } from './weapons'
 import type { AttachmentSelection } from './attachments'
+import type { PropKind } from './worldKit'
 
 export interface MapObstacleDefinition {
   id: string
@@ -12,7 +13,25 @@ export interface MapObstacleDefinition {
   width: number
   height: number
   depth: number
-  style: 'cover' | 'wall' | 'pillar' | 'container' | 'car' | 'crate' | 'barrel'
+  style: 'cover' | 'wall' | 'pillar' | 'container' | 'car' | 'crate' | 'barrel' | 'tent' | 'sandbags'
+}
+
+/** Oggetto di scena decorativo, senza collisione (barelle, letti...). */
+export interface MapPropDefinition {
+  kind: PropKind
+  x: number
+  /** Quota del pavimento (0 = terreno). */
+  y?: number
+  z: number
+  rotation: number
+}
+
+/** Punto della missione principale (la logica arriva con le modalità, tappa 6). */
+export interface QuestPoint {
+  id: string
+  x: number
+  y: number
+  z: number
 }
 
 export interface MapDoorDefinition {
@@ -91,6 +110,10 @@ export interface MapDefinition {
   generator?: { x: number; z: number }
   /** Livelli sotterranei raggiungibili dalle scale (es. metropolitana). */
   underground?: readonly UndergroundDefinition[]
+  /** Oggetti di scena decorativi. */
+  props?: readonly MapPropDefinition[]
+  /** Passi della missione principale, in ordine. */
+  quest?: readonly QuestPoint[]
 }
 
 export type PurchasableWeapon = Exclude<WeaponId, 'ar-07' | 'p-12'>

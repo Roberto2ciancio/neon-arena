@@ -14,8 +14,8 @@ import { createEnvironmentModel } from './environmentAssets'
 import { getPhotographicMaterialMaps } from './textureAssets'
 import { addStructureMeshes, createSky, createSkyline } from './structureRendering'
 import { createOvercastSky, createRuinedSkyline } from './ruinedSkyline'
-import { createCorrugatedContainerGeometry, createDamagedWallGeometry, createDebrisGeometry, createJerseyBarrierGeometry, DEBRIS_KINDS, kitTransform, placeDebris } from './worldKit'
-import type { DebrisKind } from './worldKit'
+import { createCorrugatedContainerGeometry, createDamagedWallGeometry, createDebrisGeometry, createJerseyBarrierGeometry, createPropGeometry, createSandbagGeometry, createTentGeometry, DEBRIS_KINDS, kitTransform, placeDebris, PROP_KINDS } from './worldKit'
+import type { DebrisKind, PropKind } from './worldKit'
 
 export interface BuiltDoor {
   definition: MapDoorDefinition
@@ -407,6 +407,10 @@ export function buildMap(map: MapDefinition, lighting: MapLighting = DEFAULT_LIG
     container: new THREE.MeshStandardMaterial({ color: 0xffffff, map: createContainerTexture(), roughness: 0.72, metalness: 0.38 }),
     pillar: new THREE.MeshStandardMaterial({ color: 0x515653, metalness: 0.3, roughness: 0.7 }),
   }
+  const kitMaterials = {
+    tent: new THREE.MeshStandardMaterial({ color: 0x4d5040, roughness: 0.95, side: THREE.DoubleSide }),
+    sandbags: new THREE.MeshStandardMaterial({ color: 0x7a6c52, roughness: 1 }),
+  }
   const boxGeometry = new THREE.BoxGeometry(1, 1, 1)
   const transform = new THREE.Object3D()
   const covers: BuiltMap['covers'] = new Map()
@@ -416,6 +420,8 @@ export function buildMap(map: MapDefinition, lighting: MapLighting = DEFAULT_LIG
     { key: 'barrier', geometry: createJerseyBarrierGeometry(), material: materials.cover, pick: (d: MapObstacleDefinition) => d.style === 'cover' && d.height <= COVER.maxHeight },
     { key: 'block', geometry: wallGeometry, material: materials.wall, pick: (d: MapObstacleDefinition) => d.style === 'wall' || (d.style === 'cover' && d.height > COVER.maxHeight) },
     { key: 'container', geometry: createCorrugatedContainerGeometry(), material: materials.container, pick: (d: MapObstacleDefinition) => d.style === 'container' },
+    { key: 'tent', geometry: createTentGeometry(), material: kitMaterials.tent, pick: (d: MapObstacleDefinition) => d.style === 'tent' },
+    { key: 'sandbags', geometry: createSandbagGeometry(), material: kitMaterials.sandbags, pick: (d: MapObstacleDefinition) => d.style === 'sandbags' },
   ] as const
   for (const kit of kitPieces) {
     const definitions = map.obstacles.filter(kit.pick)
@@ -563,6 +569,30 @@ export function buildMap(map: MapDefinition, lighting: MapLighting = DEFAULT_LIG
   }
 
   addMapDetails(group, map)
+
+  // Oggetti di scena (barelle, letti...): un InstancedMesh per tipo, nessuna collisione.
+  const propMaterials: Record<PropKind, THREE.Material> = {
+    gurney: new THREE.MeshStandardMaterial({ color: 0x8d8f8c, roughness: 0.55, metalness: 0.5 }),
+    wheelchair: new THREE.MeshStandardMaterial({ color: 0x2a2b2c, roughness: 0.6, metalness: 0.4 }),
+    'iv-stand': new THREE.MeshStandardMaterial({ color: 0xa3a6a6, roughness: 0.4, metalness: 0.7 }),
+    bed: new THREE.MeshStandardMaterial({ color: 0xa8a294, roughness: 0.85 }),
+  }
+  for (const kind of PROP_KINDS) {
+    const props = (map.props ?? []).filter((prop) => prop.kind === kind)
+    if (props.length === 0) continue
+    const mesh = new THREE.InstancedMesh(createPropGeometry(kind), propMaterials[kind], props.length)
+    mesh.receiveShadow = true
+    props.forEach((prop, index) => {
+      transform.position.set(prop.x, prop.y ?? 0, prop.z)
+      transform.rotation.set(0, prop.rotation, 0)
+      transform.scale.setScalar(1)
+      transform.updateMatrix()
+      mesh.setMatrixAt(index, transform.matrix)
+    })
+    mesh.instanceMatrix.needsUpdate = true
+    mesh.name = `prop-${kind}`
+    group.add(mesh)
+  }
 
   // Detriti decorativi (nessuna collisione): un InstancedMesh per tipo, ombre solo ricevute.
   const debrisMaterials: Record<DebrisKind, THREE.Material> = {

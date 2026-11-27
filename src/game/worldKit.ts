@@ -195,3 +195,92 @@ export function createDebrisGeometry(kind: DebrisKind): THREE.BufferGeometry {
   }
   return merge(parts)
 }
+
+/** Tenda militare da campo: pareti basse e tetto a capanna, colmo lungo x. */
+export function createTentGeometry(): THREE.BufferGeometry {
+  const profile = new THREE.Shape([
+    new THREE.Vector2(-0.5, 0), new THREE.Vector2(0.5, 0), new THREE.Vector2(0.5, 0.55), new THREE.Vector2(0, 1), new THREE.Vector2(-0.5, 0.55),
+  ])
+  const geometry = new THREE.ExtrudeGeometry(profile, { depth: 1, bevelEnabled: false })
+  geometry.translate(0, 0, -0.5)
+  geometry.rotateY(Math.PI / 2)
+  geometry.computeVertexNormals()
+  return geometry
+}
+
+/** Muretto di sacchi di sabbia: tre file sfalsate lungo x. */
+export function createSandbagGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = []
+  const perRow = 6
+  for (let row = 0; row < 3; row += 1) {
+    const count = row % 2 === 0 ? perRow : perRow - 1
+    for (let bag = 0; bag < count; bag += 1) {
+      const sack = new THREE.SphereGeometry(0.5, 6, 3)
+      sack.scale(1 / perRow, 1 / 3, 0.9)
+      const offset = row % 2 === 0 ? 0 : 0.5
+      sack.translate(-0.5 + (bag + 0.5 + offset) / perRow, (row + 0.5) / 3, 0)
+      parts.push(sack)
+    }
+  }
+  return merge(parts)
+}
+
+export const PROP_KINDS = ['gurney', 'wheelchair', 'iv-stand', 'bed'] as const
+export type PropKind = (typeof PROP_KINDS)[number]
+
+function box(width: number, height: number, depth: number, x: number, y: number, z: number): THREE.BufferGeometry {
+  const geometry = new THREE.BoxGeometry(width, height, depth)
+  geometry.translate(x, y, z)
+  return geometry
+}
+
+function rod(radius: number, length: number, x: number, y: number, z: number, axis: 'x' | 'y' | 'z' = 'y'): THREE.BufferGeometry {
+  const geometry = new THREE.CylinderGeometry(radius, radius, length, 6)
+  if (axis === 'x') geometry.rotateZ(Math.PI / 2)
+  if (axis === 'z') geometry.rotateX(Math.PI / 2)
+  geometry.translate(x, y, z)
+  return geometry
+}
+
+/** Oggetti di scena dell'ospedale, a misura reale (lunghezza lungo x), un solo materiale ciascuno. */
+export function createPropGeometry(kind: PropKind): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = []
+  if (kind === 'gurney') {
+    parts.push(box(1.95, 0.12, 0.62, 0, 0.82, 0))
+    parts.push(box(0.5, 0.08, 0.6, -0.78, 0.95, 0))
+    for (const x of [-0.85, 0.85]) for (const z of [-0.26, 0.26]) {
+      parts.push(rod(0.02, 0.7, x, 0.42, z))
+      parts.push(rod(0.05, 0.04, x, 0.05, z, 'z'))
+    }
+    parts.push(rod(0.015, 1.7, 0, 0.3, 0.26, 'x'), rod(0.015, 1.7, 0, 0.3, -0.26, 'x'))
+  } else if (kind === 'wheelchair') {
+    parts.push(box(0.45, 0.06, 0.45, 0, 0.5, 0))
+    parts.push(box(0.06, 0.45, 0.45, -0.22, 0.75, 0))
+    for (const z of [-0.27, 0.27]) {
+      const wheel = new THREE.TorusGeometry(0.3, 0.025, 4, 14)
+      wheel.translate(-0.05, 0.33, z)
+      parts.push(wheel)
+      parts.push(rod(0.04, 0.03, 0.28, 0.05, z, 'z'))
+      parts.push(rod(0.015, 0.5, 0.2, 0.28, z))
+    }
+  } else if (kind === 'iv-stand') {
+    parts.push(rod(0.015, 1.75, 0, 0.9, 0))
+    for (let leg = 0; leg < 5; leg += 1) {
+      const angle = (leg / 5) * Math.PI * 2
+      const geometry = new THREE.BoxGeometry(0.3, 0.025, 0.03)
+      geometry.translate(0.15, 0.05, 0)
+      geometry.rotateY(angle)
+      parts.push(geometry)
+    }
+    parts.push(rod(0.01, 0.35, 0, 1.75, 0, 'x'))
+    parts.push(box(0.1, 0.18, 0.04, 0.14, 1.58, 0))
+  } else {
+    parts.push(box(2.05, 0.18, 0.95, 0, 0.55, 0))
+    parts.push(box(1.95, 0.14, 0.88, 0, 0.71, 0))
+    parts.push(box(0.05, 0.55, 0.95, -1.0, 0.9, 0))
+    parts.push(box(0.05, 0.35, 0.95, 1.0, 0.8, 0))
+    for (const x of [-0.95, 0.95]) for (const z of [-0.42, 0.42]) parts.push(rod(0.025, 0.46, x, 0.23, z))
+    parts.push(box(1.2, 0.04, 0.03, 0.1, 0.92, 0.47))
+  }
+  return merge(parts)
+}
