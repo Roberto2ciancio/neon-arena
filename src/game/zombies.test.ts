@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ENEMY_INTEL, getMaxActiveZombies, getPrewarmCount, MAX_ACTIVE_ZOMBIES, ENEMY_FIRST_WAVE, FINAL_WAVE, getEliteChance, getMeleeDamage, getSpawnPool, getWaveSpawnCount, getZombieStats, SPEED_SCALE_CAP, WAVE_BREAK_SECONDS } from './zombies'
+import { ENEMY_INTEL, getPoolTarget, pickPoolRefill, getMaxActiveZombies, getPrewarmCount, MAX_ACTIVE_ZOMBIES, ENEMY_FIRST_WAVE, FINAL_WAVE, getEliteChance, getMeleeDamage, getSpawnPool, getWaveSpawnCount, getZombieStats, SPEED_SCALE_CAP, WAVE_BREAK_SECONDS } from './zombies'
 
 describe('progressione zombie', () => {
   it('prevede 15 ondate e un intervallo reale fra esse', () => {
@@ -123,5 +123,25 @@ describe('schede dei nemici', () => {
     for (const kind of [...Object.keys(ENEMY_FIRST_WAVE), 'brute']) {
       expect(ENEMY_INTEL[kind as keyof typeof ENEMY_INTEL].length).toBeGreaterThan(10)
     }
+  })
+})
+
+describe('riserva di zombie riempita gradualmente', () => {
+  it('copre metà orda di camminatori, un quarto di corridori, 4 per gli altri tipi e 2 per i boss', () => {
+    expect(getPoolTarget('walker', 24)).toBe(12)
+    expect(getPoolTarget('runner', 24)).toBe(6)
+    expect(getPoolTarget('spitter', 24)).toBe(4)
+    expect(getPoolTarget('brute', 24)).toBe(2)
+  })
+
+  it('sceglie il tipo più scoperto contando anche quelli già in campo; null quando è tutto pronto', () => {
+    const kinds = ['walker', 'runner', 'brute'] as const
+    expect(pickPoolRefill(kinds, { walker: 12, runner: 6, brute: 2 }, {}, 24)).toBeNull()
+    expect(pickPoolRefill(kinds, { walker: 2, runner: 6, brute: 2 }, {}, 24)).toBe('walker')
+    expect(pickPoolRefill(kinds, { walker: 2, runner: 6, brute: 2 }, { walker: 10 }, 24)).toBeNull()
+    // Anche con l'obiettivo coperto da zombie in campo resta una scorta libera: 2 per tipo, 1 per i boss.
+    expect(pickPoolRefill(kinds, { walker: 0, runner: 6, brute: 2 }, { walker: 20 }, 24)).toBe('walker')
+    expect(pickPoolRefill(kinds, { walker: 2, runner: 6, brute: 0 }, { walker: 20, brute: 3 }, 24)).toBe('brute')
+    expect(pickPoolRefill(kinds, { walker: 11, runner: 1, brute: 2 }, {}, 24)).toBe('runner')
   })
 })

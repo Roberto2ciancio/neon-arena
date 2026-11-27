@@ -106,7 +106,7 @@ import { applyUpgrade, createBaseStats, FIRST_LEVEL_XP, getNextLevelXp, getUpgra
 import { WEAPONS } from './weapons'
 import type { WeaponId } from './weapons'
 import { BURN_DURATION, CHAIN_LIGHTNING_RADIUS, getBurnDamagePerSecond, getChainLightningDamage, getChainTargetCount, getHeadshotExplosionDamage, HEADSHOT_EXPLOSION_RADIUS } from './specialEffects'
-import { BLOATER_BLAST, ENEMY_FIRST_WAVE, ENEMY_INTEL, FINAL_WAVE, getEliteChance, isBoss, getMaxActiveZombies, getMeleeDamage, getPrewarmCount, getSpawnPool, PATH_BUDGET_PER_FRAME, getWaveSpawnCount, getZombieColor, getZombieStats, SHIELD_FRONT_REDUCTION, WAVE_BREAK_SECONDS } from './zombies'
+import { BLOATER_BLAST, ENEMY_FIRST_WAVE, ENEMY_INTEL, FINAL_WAVE, getEliteChance, isBoss, getMaxActiveZombies, getMeleeDamage, getPrewarmCount, getSpawnPool, pickPoolRefill, PATH_BUDGET_PER_FRAME, getWaveSpawnCount, getZombieColor, getZombieStats, SHIELD_FRONT_REDUCTION, WAVE_BREAK_SECONDS } from './zombies'
 import { INSTA_KILL_BOSS_MULTIPLIER, POWER_UP_LIFETIME, POWER_UPS, rollPowerUp, SHOCKWAVE_RADIUS } from './powerups'
 import type { PowerUpId } from './powerups'
 import type { EnemyKind, GameEvents, GameState, HitZone, HudData, MetaBonuses, RunResult } from './types'
@@ -328,6 +328,9 @@ function getWeakPointZone(kind: EnemyKind): HitZone {
     default: return 'head'
   }
 }
+
+/** Tipi di zombie tenuti in riserva (tutti quelli che possono comparire in una run). */
+const POOL_KINDS: readonly EnemyKind[] = [...(Object.keys(ENEMY_FIRST_WAVE) as EnemyKind[]), 'brute', 'tyrant']
 
 export class Game implements TouchTarget {
   /** Secondi al prossimo aggiornamento della mappa d'ombra. */
@@ -1240,9 +1243,8 @@ export class Game implements TouchTarget {
    * apparizione di un tipo nuovo (es. l'Ombra all'ondata 7) non provoca un blocco del frame.
    */
   private prewarmEnemies(): void {
-    const kinds: EnemyKind[] = [...(Object.keys(ENEMY_FIRST_WAVE) as EnemyKind[]), 'brute', 'tyrant']
     const created: EnemyModel[] = []
-    for (const kind of kinds) {
+    for (const kind of POOL_KINDS) {
       const pool = this.enemyPool.get(kind) ?? []
       while (pool.length < getPrewarmCount(kind)) {
         const model = createEnemyModel(kind, getZombieColor(kind))
@@ -1290,6 +1292,26 @@ export class Game implements TouchTarget {
       this.scene.remove(model.group)
       model.group.position.set(0, 0, 0)
     }
+  }
+
+  /**
+   * Un modello di zombie per frame finché la riserva non copre l'orda massima: così una
+   * comparsa in massa riusa modelli pronti invece di crearne molti nello stesso frame.
+   */
+  private refillEnemyPool(): void {
+    const pooled: Partial<Record<EnemyKind, number>> = {}
+    for (const [kind, pool] of this.enemyPool) pooled[kind] = pool.length
+    const active: Partial<Record<EnemyKind, number>> = {}
+    for (const enemy of this.enemies) active[enemy.kind] = (active[enemy.kind] ?? 0) + 1
+    const kind = pickPoolRefill(POOL_KINDS, pooled, active, scaleMaxActive(getMaxActiveZombies(this.graphicsQuality), this.coopPlayers))
+    if (!kind) return
+    const model = createEnemyModel(kind, getZombieColor(kind))
+    model.group.position.set(0, -50, 0)
+    // Materiali e scheletro preparati adesso, non nel frame in cui lo zombie compare.
+    this.renderer.compile(model.group, this.camera, this.scene)
+    const pool = this.enemyPool.get(kind) ?? []
+    pool.push(model)
+    this.enemyPool.set(kind, pool)
   }
 
   private updateSpawning(delta: number): void {
@@ -4538,6 +4560,7 @@ export class Game implements TouchTarget {
       if (!this.isRunActive()) return
       this.updateEnemies(delta)
     }
+    this.refillEnemyPool()
     if (this.coop) this.updateCoop(delta)
     if (!this.isRunActive()) return
     if (!this.isRunActive()) return

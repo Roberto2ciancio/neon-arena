@@ -139,6 +139,33 @@ export function getMaxActiveZombies(quality: keyof typeof MAX_ACTIVE_ZOMBIES): n
 export const PATH_BUDGET_PER_FRAME = 6
 
 /** Modelli preparati a inizio partita per ogni tipo, così le prime apparizioni non bloccano il frame. */
+/**
+ * Modelli da tenere pronti per tipo (in riserva o già in campo): creare un modello a metà
+ * partita costa 10–30 ms, quindi la riserva si riempie gradualmente, uno per frame.
+ */
+export function getPoolTarget(kind: EnemyKind, maxActive: number): number {
+  if (isBoss(kind)) return 2
+  if (kind === 'walker') return Math.ceil(maxActive / 2)
+  if (kind === 'runner') return Math.ceil(maxActive / 4)
+  return 4
+}
+
+/** Il tipo con più modelli mancanti (obiettivo o scorta libera minima), o null se la riserva è pronta. */
+export function pickPoolRefill(kinds: readonly EnemyKind[], pooled: Partial<Record<EnemyKind, number>>, active: Partial<Record<EnemyKind, number>>, maxActive: number): EnemyKind | null {
+  let best: EnemyKind | null = null
+  let bestMissing = 0
+  for (const kind of kinds) {
+    const free = pooled[kind] ?? 0
+    const spare = (isBoss(kind) ? 1 : 2) - free
+    const missing = Math.max(getPoolTarget(kind, maxActive) - free - (active[kind] ?? 0), spare)
+    if (missing > bestMissing) {
+      best = kind
+      bestMissing = missing
+    }
+  }
+  return best
+}
+
 export function getPrewarmCount(kind: EnemyKind): number {
   return isBoss(kind) ? 1 : 2
 }
