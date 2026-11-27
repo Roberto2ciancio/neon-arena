@@ -16,6 +16,8 @@ import { addStructureMeshes, createSky, createSkyline } from './structureRenderi
 import { createOvercastSky, createRuinedSkyline } from './ruinedSkyline'
 import { createCorrugatedContainerGeometry, createDamagedWallGeometry, createDebrisGeometry, createJerseyBarrierGeometry, createPropGeometry, createSandbagGeometry, createTentGeometry, DEBRIS_KINDS, kitTransform, placeDebris, PROP_KINDS } from './worldKit'
 import type { DebrisKind, PropKind } from './worldKit'
+import { createLampHeadGeometry, createLampPostGeometry, createLightPoolTexture, LAMP, lampHead, lampLightSources, placeLampPosts } from './lampPosts'
+import type { LightSource } from './lampPosts'
 
 export interface BuiltDoor {
   definition: MapDoorDefinition
@@ -35,6 +37,8 @@ export interface BuiltMap {
   /** Coperture basse abbattibili dagli zombie: istanza e matrice originale per ripristinarle. */
   covers: Map<string, { mesh: THREE.InstancedMesh; index: number; matrix: THREE.Matrix4 }>
   theme: MapTheme
+  /** Lampioni e luci fisse della mappa: le luci vere della partita si spostano sulle più vicine. */
+  lightSources: LightSource[]
 }
 
 /**
@@ -639,5 +643,55 @@ export function buildMap(map: MapDefinition, lighting: MapLighting = DEFAULT_LIG
     group.add(embers)
   }
 
-  return { group, obstacles, doors, ambient, weather, embers, covers, theme }
+  const lightSources: LightSource[] = []
+  if (lighting.overcastSky) lightSources.push(...addLampPosts(group, map))
+  group.updateMatrixWorld(true)
+  const lightPosition = new THREE.Vector3()
+  group.traverse((object) => {
+    if (!(object instanceof THREE.PointLight)) return
+    object.getWorldPosition(lightPosition)
+    lightSources.push({ position: { x: lightPosition.x, y: lightPosition.y, z: lightPosition.z }, color: object.color.getHex(), intensity: object.intensity, distance: object.distance, decay: object.decay })
+  })
+  return { group, obstacles, doors, ambient, weather, embers, covers, theme, lightSources }
+}
+
+/** Lampioni: pali, lampade accese e pozze di luce a terra, tre InstancedMesh in tutto. */
+function addLampPosts(group: THREE.Group, map: MapDefinition): LightSource[] {
+  const lamps = placeLampPosts(map)
+  if (lamps.length === 0) return []
+  const transform = new THREE.Object3D()
+  const posts = new THREE.InstancedMesh(createLampPostGeometry(), new THREE.MeshStandardMaterial({ color: 0x2c2f30, roughness: 0.6, metalness: 0.6 }), lamps.length)
+  const heads = new THREE.InstancedMesh(createLampHeadGeometry(), new THREE.MeshBasicMaterial({ color: 0xffffff }), lamps.length)
+  const pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({
+    map: createLightPoolTexture(), transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  }), lamps.length)
+  posts.castShadow = true
+  posts.receiveShadow = true
+  const color = new THREE.Color()
+  lamps.forEach((lamp, index) => {
+    transform.position.set(lamp.x, 0, lamp.z)
+    transform.rotation.set(0, lamp.rotation, 0)
+    transform.scale.setScalar(1)
+    transform.updateMatrix()
+    posts.setMatrixAt(index, transform.matrix)
+    heads.setMatrixAt(index, transform.matrix)
+    const head = lampHead(lamp)
+    transform.position.set(head.x, 0.03, head.z)
+    transform.rotation.set(0, 0, 0)
+    transform.scale.set(LAMP.poolRadius * 2, 1, LAMP.poolRadius * 2)
+    transform.updateMatrix()
+    pools.setMatrixAt(index, transform.matrix)
+    color.setHex(lamp.warm ? LAMP.warmColor : LAMP.coldColor)
+    heads.setColorAt(index, color.clone().multiplyScalar(3))
+    pools.setColorAt(index, color)
+  })
+  for (const mesh of [posts, heads, pools]) {
+    mesh.instanceMatrix.needsUpdate = true
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+    group.add(mesh)
+  }
+  pools.renderOrder = 1
+  posts.name = 'lamp-posts'
+  return lampLightSources(lamps)
 }

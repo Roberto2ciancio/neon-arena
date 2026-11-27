@@ -6,9 +6,9 @@ import * as THREE from 'three'
 import type { GraphicsQuality } from './graphics'
 import type { MapTheme } from './maps'
 
-/** Luce d'ambiente e luna: abbastanza per leggere le sagome, non per vedere i dettagli. */
+/** Luce d'ambiente e luna: si leggono sagome e strade, i dettagli restano alla torcia e ai lampioni. */
 export const HORROR_LIGHTING = {
-  hemisphereIntensity: 0.55,
+  hemisphereIntensity: 0.85,
   /** La luna non proietta ombre: costerebbe ridisegnare tutta l'arena a ogni frame. */
   keyShadow: false,
   /** Cielo coperto senza stelle e orizzonte di palazzi in rovina. */
@@ -26,7 +26,7 @@ export const FLASHLIGHT = {
 } as const
 
 const SATURATION = 0.45
-const LIGHTNESS = 0.6
+const LIGHTNESS = 0.7
 const COLOR_KEYS = ['background', 'fog', 'skyTop', 'skyHorizon', 'skyGlow', 'hemisphereSky', 'hemisphereGround', 'rimLight'] as const
 /** Colore della luna: freddo e spento, uguale per tutte le mappe. */
 const MOON = new THREE.Color(0x9aa6bd)
@@ -42,7 +42,7 @@ export function toHorrorTheme(theme: MapTheme): MapTheme {
   const horror: MapTheme = { ...theme }
   for (const key of COLOR_KEYS) horror[key] = mute(theme[key])
   horror.keyLight = new THREE.Color(mute(theme.keyLight, 0.3, 1)).lerp(MOON, 0.6).getHex()
-  horror.keyIntensity = theme.keyIntensity * 0.35
+  horror.keyIntensity = theme.keyIntensity * 0.55
   horror.rimIntensity = theme.rimIntensity * 0.4
   horror.fogDensity = Math.min(0.035, theme.fogDensity * 1.5 + 0.005)
   return horror

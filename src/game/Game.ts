@@ -4,6 +4,7 @@ import { getMusicIntensity, MusicEngine, smoothIntensity } from './music'
 import { getActionKeyLabel, remapKeyEvent } from './keyBindings'
 import type { GameKeyEvent } from './keyBindings'
 import { DEFAULT_THEME } from './maps'
+import { FollowLights } from './followLights'
 import { FLASHLIGHT, FLASHLIGHT_SHADOW_ENEMIES, getFlashlightShadowSize, HORROR_LIGHTING, pickShadowCasters, toHorrorTheme } from './horrorLighting'
 import { GoreSystem } from './gore'
 import { chooseFallStyle, createCombo, createFeats, getRunMedals, EXECUTION_CREDITS, EXECUTION_HEAL_SHARE, EXECUTION_HINT_RANGE, FALL_DURATION, FALL_STYLES, getBloodColor, getBloodCount, getComboMultiplier, getDeathImpulse, getHitStop, HIT_STOP_TIME_SCALE, isExecutable, normalizeGore, PART_HEAD, PART_LEFT_ARM, PART_LEFT_LEG, PART_RIGHT_ARM, PART_RIGHT_LEG, registerComboKill, rollDismemberment, tickCombo } from './killFeel'
@@ -445,6 +446,8 @@ export class Game implements TouchTarget {
   private readonly hazards: Hazard[] = []
   private map: MapDefinition = STATION_13
   private mapContent = buildMap(withHorrorTheme(this.map), HORROR_LIGHTING)
+  /** Luci vere: seguono il giocatore sui lampioni e sulle luci fisse più vicine. */
+  private readonly followLights = new FollowLights(4)
   private obstacles = this.mapContent.obstacles
   private doors: Door[] = this.mapContent.doors.map((door) => ({ ...door, open: false, progress: 0, breachHealth: getDoorHealth(1), breachWarned: false }))
   private navigation: NavigationGraph = createNavigation(this.map)
@@ -644,6 +647,8 @@ export class Game implements TouchTarget {
     this.camera.add(this.flashlight, this.flashlight.target)
     this.scene.add(this.camera)
     this.scene.add(this.mapContent.group)
+    this.scene.add(...this.followLights.lights)
+    this.followLights.setSources(this.mapContent.lightSources)
     this.buildStations()
     this.bindEvents()
     this.resize()
@@ -706,9 +711,10 @@ export class Game implements TouchTarget {
     this.gore.setQuality(quality)
     // Preset basso: niente pioggia, polvere o spore (meno carico sui computer deboli).
     if (this.mapContent.weather) this.mapContent.weather.visible = quality !== 'low'
-    let staticLightIndex = 0
+    // Le luci fisse della mappa restano spente: le sostituiscono le luci che seguono il giocatore.
+    this.followLights.setCount(settings.staticLights)
     this.mapContent.group.traverse((object) => {
-      if (object instanceof THREE.PointLight) object.visible = staticLightIndex++ < settings.staticLights
+      if (object instanceof THREE.PointLight) object.visible = false
       if (object.userData[LIGHT_SHAFT_TAG]) object.visible = quality !== 'low'
       if (!(object instanceof THREE.Mesh)) return
       const materials = Array.isArray(object.material) ? object.material : [object.material]
@@ -847,6 +853,7 @@ export class Game implements TouchTarget {
     this.doors = this.mapContent.doors.map((door) => ({ ...door, open: false, progress: 0, breachHealth: getDoorHealth(1), breachWarned: false }))
     this.navigation = createNavigation(map)
     this.scene.add(this.mapContent.group)
+    this.followLights.setSources(this.mapContent.lightSources)
     this.buildStations()
     this.setGraphicsQuality(this.graphicsQuality)
   }
@@ -4688,6 +4695,7 @@ export class Game implements TouchTarget {
     this.frameKills = 0
     if (this.state === 'playing' || (this.state === 'paused' && this.coop)) this.update(delta)
     else if (this.state === 'menu') this.updateMenu(time)
+    this.followLights.update(this.camera.position, frameDuration)
     this.shadowTimer -= frameDuration
     if (this.shadowTimer <= 0) {
       this.renderer.shadowMap.needsUpdate = true

@@ -14,14 +14,14 @@ describe('illuminazione horror', () => {
         expect(hsl(horror[key]).l).toBeLessThanOrEqual(hsl(theme[key]).l + 1e-6)
         expect(hsl(horror[key]).s).toBeLessThanOrEqual(hsl(theme[key]).s * 0.6 + 0.02)
       }
-      expect(horror.keyIntensity).toBeLessThan(theme.keyIntensity * 0.4)
+      expect(horror.keyIntensity).toBeLessThan(theme.keyIntensity * 0.6)
       expect(horror.fogDensity).toBeGreaterThan(theme.fogDensity)
       expect(horror.fogDensity).toBeLessThanOrEqual(0.035)
     }
   })
 
-  it('la luce ambiente è bassa e la luna non proietta ombre: l’ombra è solo della torcia', () => {
-    expect(HORROR_LIGHTING.hemisphereIntensity).toBeLessThanOrEqual(0.6)
+  it('la luce ambiente resta contenuta (scelta 2026-11-27: buio leggibile, non cupo) e la luna non proietta ombre', () => {
+    expect(HORROR_LIGHTING.hemisphereIntensity).toBeLessThanOrEqual(0.9)
     expect(HORROR_LIGHTING.keyShadow).toBe(false)
     expect(FLASHLIGHT.distance).toBeGreaterThanOrEqual(20)
     expect(FLASHLIGHT.angle).toBeLessThan(Math.PI / 4)
