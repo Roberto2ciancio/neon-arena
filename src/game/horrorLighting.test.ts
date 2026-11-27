@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { getColorGrade } from './colorGrading'
 import { DEFAULT_THEME, MAPS } from './maps'
-import { FLASHLIGHT, getFlashlightShadowSize, HORROR_LIGHTING, toHorrorTheme } from './horrorLighting'
+import { FLASHLIGHT, FLASHLIGHT_SHADOW_ENEMIES, getFlashlightShadowSize, HORROR_LIGHTING, pickShadowCasters, toHorrorTheme } from './horrorLighting'
 
 const hsl = (hex: number) => new THREE.Color(hex).getHSL({ h: 0, s: 0, l: 0 })
 
@@ -39,5 +39,19 @@ describe('illuminazione horror', () => {
       expect(grade.saturation).toBeLessThanOrEqual(0.8)
       expect(grade.vignette).toBeGreaterThanOrEqual(0.4)
     }
+  })
+})
+
+describe('ombre della torcia solo per gli zombie più vicini', () => {
+  it('sceglie i più vicini fino al limite, senza allocare un nuovo array', () => {
+    const out: boolean[] = []
+    pickShadowCasters([9, 2, 30, 4, 1, 15, 7, 3], 3, out)
+    expect(out).toEqual([false, true, false, false, true, false, false, true])
+    pickShadowCasters([5, 6], 3, out)
+    expect(out).toEqual([true, true])
+  })
+
+  it('limite di 6 zombie con ombra', () => {
+    expect(FLASHLIGHT_SHADOW_ENEMIES).toBe(6)
   })
 })

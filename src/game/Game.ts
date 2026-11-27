@@ -4,7 +4,7 @@ import { getMusicIntensity, MusicEngine, smoothIntensity } from './music'
 import { getActionKeyLabel, remapKeyEvent } from './keyBindings'
 import type { GameKeyEvent } from './keyBindings'
 import { DEFAULT_THEME } from './maps'
-import { FLASHLIGHT, getFlashlightShadowSize, HORROR_LIGHTING, toHorrorTheme } from './horrorLighting'
+import { FLASHLIGHT, FLASHLIGHT_SHADOW_ENEMIES, getFlashlightShadowSize, HORROR_LIGHTING, pickShadowCasters, toHorrorTheme } from './horrorLighting'
 import { GoreSystem } from './gore'
 import { chooseFallStyle, createCombo, createFeats, getRunMedals, EXECUTION_CREDITS, EXECUTION_HEAL_SHARE, EXECUTION_HINT_RANGE, FALL_DURATION, FALL_STYLES, getBloodColor, getBloodCount, getComboMultiplier, getDeathImpulse, getHitStop, HIT_STOP_TIME_SCALE, isExecutable, normalizeGore, PART_HEAD, PART_LEFT_ARM, PART_LEFT_LEG, PART_RIGHT_ARM, PART_RIGHT_LEG, registerComboKill, rollDismemberment, tickCombo } from './killFeel'
 import type { ComboState, RunFeats, FallStyle, GoreLevel, HitStopEvent, KillCause } from './killFeel'
@@ -330,6 +330,19 @@ function getWeakPointZone(kind: EnemyKind): HitZone {
   }
 }
 
+/** Mesh di un modello che proiettano ombra (raccolte una volta e conservate nel modello). */
+function shadowMeshesOf(group: THREE.Object3D): THREE.Mesh[] {
+  let meshes = group.userData.shadowMeshes as THREE.Mesh[] | undefined
+  if (!meshes) {
+    meshes = []
+    group.traverse((object) => {
+      if (object instanceof THREE.Mesh && object.castShadow) meshes!.push(object)
+    })
+    group.userData.shadowMeshes = meshes
+  }
+  return meshes
+}
+
 /** La partita Zombie usa la versione horror del tema di ogni mappa (tappa 2). */
 const horrorThemeOf = (map: MapDefinition) => toHorrorTheme(map.theme ?? DEFAULT_THEME)
 const withHorrorTheme = (map: MapDefinition): MapDefinition => ({ ...map, theme: horrorThemeOf(map) })
@@ -562,6 +575,8 @@ export class Game implements TouchTarget {
   private animationId = 0
   private lastTime = performance.now()
   private fps = 60
+  private readonly shadowDistances: number[] = []
+  private readonly shadowPicks: boolean[] = []
   /** Torcia: luce principale e unica ombra della partita (esiste sempre: il numero di luci non cambia). */
   private readonly flashlight = new THREE.SpotLight(FLASHLIGHT.color, FLASHLIGHT.intensity, FLASHLIGHT.distance, FLASHLIGHT.angle, FLASHLIGHT.penumbra, FLASHLIGHT.decay)
   /** Inquadratura del frame per decidere quali zombie animare a piena frequenza. */
@@ -614,12 +629,13 @@ export class Game implements TouchTarget {
     this.weapons.configure(this.loadout)
     this.equipment = this.createEquipmentSystem()
     this.equipment.onTurretShot = (from, to) => this.spawnTracer(from, to)
-    const weaponLight = new THREE.PointLight(0xe4e9f2, 1.4, 5)
+    // Riempimento corto solo per arma e mani (la torcia è davanti a loro e non le illumina).
+    const weaponLight = new THREE.PointLight(0xc9d2e0, 3.2, 1.6)
     weaponLight.position.set(0.2, 0.35, 0.25)
     this.camera.add(weaponLight)
-    // Torcia all'altezza degli occhi (come montata sul casco): l'arma in basso a destra resta
-    // fuori dal cono e non si brucia di luce da pochi centimetri.
-    this.flashlight.position.set(0, 0.04, 0)
+    // Torcia all'altezza degli occhi, 60 cm avanti: arma e mani restano dietro la luce, così
+    // non si bruciano a pochi centimetri e non proiettano la loro ombra sulla scena.
+    this.flashlight.position.set(0, 0.04, -0.6)
     this.flashlight.target.position.set(0, -0.3, -10)
     this.flashlight.shadow.camera.near = 0.3
     this.flashlight.shadow.camera.far = FLASHLIGHT.distance
@@ -1323,6 +1339,20 @@ export class Game implements TouchTarget {
    * Un modello di zombie per frame finché la riserva non copre l'orda massima: così una
    * comparsa in massa riusa modelli pronti invece di crearne molti nello stesso frame.
    */
+  /** Solo gli zombie più vicini proiettano l'ombra della torcia (ridisegnata a ogni frame). */
+  private updateEnemyShadows(): void {
+    if (!this.flashlight.castShadow) return
+    this.shadowDistances.length = this.enemies.length
+    for (let index = 0; index < this.enemies.length; index += 1) {
+      const position = this.enemies[index]!.model.group.position
+      this.shadowDistances[index] = (position.x - this.player.x) ** 2 + (position.z - this.player.z) ** 2
+    }
+    pickShadowCasters(this.shadowDistances, FLASHLIGHT_SHADOW_ENEMIES, this.shadowPicks)
+    for (let index = 0; index < this.enemies.length; index += 1) {
+      for (const mesh of shadowMeshesOf(this.enemies[index]!.model.group)) mesh.castShadow = this.shadowPicks[index]!
+    }
+  }
+
   private nextPoolRefill(): EnemyKind | null {
     const pooled: Partial<Record<EnemyKind, number>> = {}
     for (const [kind, pool] of this.enemyPool) pooled[kind] = pool.length
@@ -4589,6 +4619,7 @@ export class Game implements TouchTarget {
       if (!this.isRunActive()) return
       this.updateEnemies(delta)
     }
+    this.updateEnemyShadows()
     this.refillEnemyPool()
     if (this.coop) this.updateCoop(delta)
     if (!this.isRunActive()) return

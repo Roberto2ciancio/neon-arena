@@ -5,7 +5,7 @@ import type { AttachmentSelection } from './attachments'
 import type { WeaponModel } from './models'
 import type { WeaponCategory, WeaponDefinition } from './weapons'
 import { markSharedAssetResources } from './assetResources'
-import { createFirstPersonHands } from './firstPersonRig'
+import { createFirstPersonHands, fitSupportHand } from './firstPersonRig'
 import { collapseStaticModel } from './environmentAssets'
 
 export type WeaponAssetKind = 'rifle' | 'pistol' | 'sniper' | 'shotgun' | 'lmg'
@@ -211,9 +211,10 @@ export function createWeaponAsset(weapon: WeaponDefinition, attachments: Attachm
     const hands = createFirstPersonHands(options.gloveColor ?? 0x242724, pistol, muzzle.position.z * 0.58)
     group.add(hands.triggerHand)
     supportHand = hands.supportHand
+    group.add(supportHand)
+    if (!pistol) fitSupportHand(group, supportHand)
     supportHand.userData.base = supportHand.position.clone()
     supportHand.userData.magazineZ = magazine?.position.z ?? 0
-    group.add(supportHand)
   }
   const flash = new THREE.Mesh(
     new THREE.OctahedronGeometry(pistol ? 0.075 : 0.11),

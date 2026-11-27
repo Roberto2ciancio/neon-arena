@@ -50,3 +50,22 @@ export function toHorrorTheme(theme: MapTheme): MapTheme {
 export function getFlashlightShadowSize(quality: GraphicsQuality): number {
   return quality === 'low' ? 0 : 1024
 }
+
+/** Zombie che proiettano l'ombra della torcia: i più vicini, il resto costerebbe il doppio da disegnare. */
+export const FLASHLIGHT_SHADOW_ENEMIES = 6
+
+/**
+ * Segna in `out` (riusato) i `limit` valori più piccoli di `distances`: selezione semplice,
+ * con al massimo qualche decina di zombie non serve ordinare.
+ */
+export function pickShadowCasters(distances: readonly number[], limit: number, out: boolean[]): void {
+  out.length = distances.length
+  out.fill(false)
+  for (let pick = 0; pick < Math.min(limit, distances.length); pick += 1) {
+    let best = -1
+    for (let index = 0; index < distances.length; index += 1) {
+      if (!out[index] && (best < 0 || distances[index]! < distances[best]!)) best = index
+    }
+    out[best] = true
+  }
+}
