@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { createFabricTexture, createOrganicTexture } from './textures'
 import type { EnemyKind } from './types'
+import { enhanceEnemyModel } from './realisticEnemies'
 
 export type ReloadStyle = 'magazine' | 'pistol' | 'shells' | 'cylinder'
 
@@ -507,5 +508,6 @@ export function createEnemyModel(kind: EnemyKind, color: number, appearance: 'zo
     group.userData.fadeMaterials = fade
   }
 
-  return { group, body, head, leftLeg, rightLeg, leftArm, rightArm, weakPoint, details, height }
+  const model = { group, body, head, leftLeg, rightLeg, leftArm, rightArm, weakPoint, details, height }
+  return soldier ? model : enhanceEnemyModel(model, kind, color)
 }

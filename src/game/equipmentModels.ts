@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { disposeGeometry, SHARED_ASSET_RESOURCE } from './assetResources'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 
 export interface TurretModel {
@@ -161,10 +162,10 @@ export function createGrenadeModel(color = 0x6affea): GrenadeModel {
 export function disposeObject(object: THREE.Object3D): void {
   object.traverse((child) => {
     if (!(child instanceof THREE.Mesh) && !(child instanceof THREE.Line) && !(child instanceof THREE.Points)) return
-    child.geometry.dispose()
+    disposeGeometry(child.geometry)
     const materials = Array.isArray(child.material) ? child.material : [child.material]
     for (const material of materials) {
-      if ('map' in material && material.map instanceof THREE.Texture) material.map.dispose()
+      if ('map' in material && material.map instanceof THREE.Texture && !material.map.userData[SHARED_ASSET_RESOURCE]) material.map.dispose()
       material.dispose()
     }
   })

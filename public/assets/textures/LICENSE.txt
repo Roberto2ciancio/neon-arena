@@ -1,0 +1,10 @@
+Surface assets: Poly Haven (CC0 1.0 Universal / public domain).
+
+Asphalt 06: https://polyhaven.com/a/asphalt_06
+Concrete Wall 006: https://polyhaven.com/a/concrete_wall_006
+Metal Plate: https://polyhaven.com/a/metal_plate
+Brick Wall 005: https://polyhaven.com/a/brick_wall_005
+Patterned Brick Floor: https://polyhaven.com/a/patterned_brick_floor
+License: https://polyhaven.com/license
+
+Files are stored locally in this project and loaded only from /assets/textures.

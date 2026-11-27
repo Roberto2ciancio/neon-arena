@@ -1,0 +1,8 @@
+Environment models: Poly Haven (CC0 1.0 Universal / public domain).
+
+Wooden Military Crate: https://polyhaven.com/a/wooden_military_crate
+Barrel 03: https://polyhaven.com/a/barrel_03
+Covered Car: https://polyhaven.com/a/covered_car
+License: https://polyhaven.com/license
+
+Models and textures are stored locally in this project.

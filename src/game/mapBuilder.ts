@@ -10,6 +10,8 @@ import type { MapDefinition, MapDoorDefinition } from './maps'
 import { createDoorSolid, createStaticSolids, getMapStructures, getMapUnderground } from './mapGeometry'
 import { createIndustrialMaterialMaps } from './textures'
 import { addMapDetails } from './mapDetails'
+import { createEnvironmentModel } from './environmentAssets'
+import { getPhotographicMaterialMaps } from './textureAssets'
 import { addStructureMeshes, createSky, createSkyline } from './structureRendering'
 
 export interface BuiltDoor {
@@ -160,6 +162,135 @@ function createBarrelTexture(): THREE.CanvasTexture {
   return texture
 }
 
+function createDoorSignTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas')
+  canvas.width = 512
+  canvas.height = 128
+  const context = canvas.getContext('2d')
+  if (context) {
+    context.fillStyle = '#d8d3bd'
+    context.fillRect(0, 0, 512, 128)
+    context.fillStyle = '#222724'
+    context.fillRect(8, 8, 496, 112)
+    context.fillStyle = '#d8d3bd'
+    context.font = 'bold 44px sans-serif'
+    context.textAlign = 'center'
+    context.fillText('ACCESSO  //  13', 256, 58)
+    context.fillStyle = '#c7a43c'
+    context.font = '22px sans-serif'
+    context.fillText('AREA CONTAMINATA · AUTORIZZAZIONE RICHIESTA', 256, 96)
+  }
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  return texture
+}
+
+function createPaintedSteelTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas')
+  canvas.width = 256
+  canvas.height = 256
+  const context = canvas.getContext('2d')
+  if (context) {
+    context.fillStyle = '#76817e'
+    context.fillRect(0, 0, 256, 256)
+    for (let index = 0; index < 1800; index += 1) {
+      const x = (index * 73) % 256
+      const y = (index * 151) % 256
+      const shade = 70 + index % 55
+      context.fillStyle = `rgba(${shade},${shade + 7},${shade + 5},0.12)`
+      context.fillRect(x, y, 1 + index % 3, 1 + (index * 3) % 4)
+    }
+    for (let index = 0; index < 24; index += 1) {
+      const x = (index * 97) % 256
+      const y = (index * 41) % 220
+      const gradient = context.createLinearGradient(x, y, x, y + 30)
+      gradient.addColorStop(0, 'rgba(58,38,25,0.34)')
+      gradient.addColorStop(1, 'rgba(58,38,25,0)')
+      context.fillStyle = gradient
+      context.fillRect(x, y, 1 + index % 3, 30)
+    }
+    context.strokeStyle = 'rgba(190,198,190,0.24)'
+    context.lineWidth = 1
+    for (let index = 0; index < 35; index += 1) {
+      const x = (index * 61) % 256
+      const y = (index * 107) % 256
+      context.beginPath()
+      context.moveTo(x, y)
+      context.lineTo(x + 8 + index % 17, y + index % 3)
+      context.stroke()
+    }
+  }
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  texture.wrapS = THREE.RepeatWrapping
+  texture.wrapT = THREE.RepeatWrapping
+  return texture
+}
+
+function createDoorModel(width: number, height: number): THREE.Group {
+  const group = new THREE.Group()
+  const paintedSteel = new THREE.MeshStandardMaterial({
+    color: 0xc1c7c2,
+    map: createPaintedSteelTexture(),
+    metalness: 0.28,
+    roughness: 0.72,
+  })
+  const frame = new THREE.MeshStandardMaterial({ color: 0x363a38, metalness: 0.65, roughness: 0.48 })
+  const glass = new THREE.MeshPhysicalMaterial({ color: 0x263239, metalness: 0.25, roughness: 0.16, clearcoat: 0.8 })
+  const handle = new THREE.MeshStandardMaterial({ color: 0xa0a19b, metalness: 0.9, roughness: 0.3 })
+  const addBox = (w: number, h: number, d: number, x: number, y: number, z: number, material: THREE.Material): THREE.Mesh => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material)
+    mesh.position.set(x, y, z)
+    mesh.castShadow = true
+    mesh.receiveShadow = true
+    group.add(mesh)
+    return mesh
+  }
+  addBox(width, height, 0.22, 0, height / 2, 0, paintedSteel)
+  addBox(width + 0.28, 0.14, 0.38, 0, height + 0.04, 0, frame)
+  for (const side of [-1, 1]) addBox(0.14, height + 0.1, 0.38, side * (width / 2 + 0.07), height / 2, 0, frame)
+  addBox(width - 0.12, 0.34, 0.04, 0, 0.19, 0.135, frame)
+  addBox(0.022, height - 0.15, 0.035, 0, height / 2, 0.14, frame)
+  const signMaterial = new THREE.MeshBasicMaterial({ map: createDoorSignTexture() })
+  for (const side of [-1, 1]) {
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(1.65, width * 0.65), 0.4), signMaterial)
+    sign.position.set(0, height * 0.89, side * 0.205)
+    if (side < 0) sign.rotation.y = Math.PI
+    group.add(sign)
+  }
+  const boltPositions: THREE.Vector3[] = []
+  for (const x of [-width / 2 + 0.09, width / 2 - 0.09]) {
+    for (let index = 0; index < 7; index += 1) boltPositions.push(new THREE.Vector3(x, 0.16 + index * (height - 0.3) / 6, 0.16))
+  }
+  const bolts = new THREE.InstancedMesh(new THREE.SphereGeometry(0.022, 6, 4), handle, boltPositions.length)
+  const boltTransform = new THREE.Object3D()
+  boltPositions.forEach((position, index) => {
+    boltTransform.position.copy(position)
+    boltTransform.updateMatrix()
+    bolts.setMatrixAt(index, boltTransform.matrix)
+  })
+  group.add(bolts)
+  for (const side of [-1, 1]) {
+    const z = side * 0.125
+    addBox(width - 0.2, height * 0.29, 0.035, 0, height * 0.25, z, paintedSteel)
+    addBox(width - 0.2, height * 0.26, 0.035, 0, height * 0.51, z, paintedSteel)
+    addBox(0.86, 0.38, 0.045, 0, height * 0.76, z + side * 0.025, frame)
+    addBox(0.72, 0.27, 0.02, 0, height * 0.76, z + side * 0.055, glass)
+    addBox(0.025, 0.29, 0.025, 0, height * 0.76, z + side * 0.07, frame)
+    addBox(0.12, 0.28, 0.045, width * 0.33, height * 0.46, z + side * 0.04, frame)
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.17, 12), handle)
+    grip.rotation.z = Math.PI / 2
+    grip.position.set(width * 0.33 - 0.045, height * 0.47, z + side * 0.085)
+    group.add(grip)
+    for (const y of [height * 0.18, height * 0.5, height * 0.83]) {
+      const hinge = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.16, 12), handle)
+      hinge.position.set(-width / 2 + 0.07, y, z + side * 0.04)
+      group.add(hinge)
+    }
+  }
+  return group
+}
+
 export function buildMap(map: MapDefinition): BuiltMap {
   const group = new THREE.Group()
   const obstacles = createStaticSolids(map)
@@ -170,7 +301,7 @@ export function buildMap(map: MapDefinition): BuiltMap {
   const extent = map.arenaLimit + 6
 
   const theme = map.theme ?? DEFAULT_THEME
-  group.add(createSky({ top: theme.skyTop, horizon: theme.skyHorizon, glow: theme.skyGlow }))
+  group.add(createSky({ top: theme.skyTop, horizon: theme.skyHorizon, glow: theme.skyGlow }, map.id))
   group.add(new THREE.HemisphereLight(theme.hemisphereSky, theme.hemisphereGround, 2.1))
   const keyLight = new THREE.DirectionalLight(theme.keyLight, theme.keyIntensity)
   keyLight.position.set(-extent * 0.45, extent * 0.9, extent * 0.55)
@@ -190,15 +321,15 @@ export function buildMap(map: MapDefinition): BuiltMap {
   group.add(rimLight)
   group.add(createSkyline(map))
 
-  const groundMaps = createIndustrialMaterialMaps(theme.ground[0], theme.ground[1], map.arenaLimit / 1.6)
-  const coverMaps = createIndustrialMaterialMaps('#68737b', '#87949c', 2)
-  const wallMaps = createIndustrialMaterialMaps('#48535f', '#65717c', 2)
   const groundSize = map.arenaLimit * 2 + 9
+  const groundMaps = getPhotographicMaterialMaps('asphalt', groundSize / 3.5) ?? createIndustrialMaterialMaps(theme.ground[0], theme.ground[1], map.arenaLimit / 1.6)
+  const coverMaps = getPhotographicMaterialMaps('metal', 1.5) ?? createIndustrialMaterialMaps('#68737b', '#87949c', 2)
+  const wallMaps = getPhotographicMaterialMaps('concrete', 1.8) ?? createIndustrialMaterialMaps('#48535f', '#65717c', 2)
   // Con la pioggia l'asfalto è bagnato: meno ruvido, riflette il cielo e le insegne.
   const wet = theme.weather === 'rain' || theme.weather === 'drizzle'
   const ground = new THREE.Mesh(
     createGroundGeometry(groundSize, underground.openings),
-    new THREE.MeshStandardMaterial({ color: 0x8996a8, map: groundMaps.map, normalMap: groundMaps.normalMap, normalScale: new THREE.Vector2(0.65, 0.65), roughnessMap: groundMaps.roughnessMap, roughness: wet ? 0.58 : 0.85, metalness: 0.35, envMapIntensity: wet ? 1.2 : 1 }),
+    new THREE.MeshStandardMaterial({ color: 0x85898b, map: groundMaps.map, normalMap: groundMaps.normalMap, normalScale: new THREE.Vector2(0.8, 0.8), roughnessMap: groundMaps.roughnessMap, roughness: wet ? 0.42 : 0.9, metalness: wet ? 0.08 : 0, envMapIntensity: wet ? 1 : 0.65 }),
   )
   ground.receiveShadow = true
   ground.rotation.x = -Math.PI / 2
@@ -224,17 +355,8 @@ export function buildMap(map: MapDefinition): BuiltMap {
     mesh.receiveShadow = true
     group.add(mesh)
   }
-  // La griglia attraverserebbe i vani scala del sottosuolo: solo sulle mappe senza.
-  if (underground.openings.length === 0) {
-    const grid = new THREE.GridHelper(map.arenaLimit * 2 + 1, Math.round(map.arenaLimit * 1.4), 0x376474, 0x243345)
-    grid.position.y = -0.025
-    grid.material.transparent = true
-    grid.material.opacity = 0.12
-    group.add(grid)
-  }
-
-  const boundaryMaterial = new THREE.MeshStandardMaterial({ color: 0x8295a4, map: wallMaps.map, normalMap: wallMaps.normalMap, normalScale: new THREE.Vector2(0.55, 0.55), roughnessMap: wallMaps.roughnessMap, roughness: 0.75, metalness: 0.45 })
-  const boundaryGlow = new THREE.MeshStandardMaterial({ color: 0x58f5e5, emissive: 0x24c9b7, emissiveIntensity: 1.4 })
+  const boundaryMaterial = new THREE.MeshStandardMaterial({ color: 0xbdbdb8, map: wallMaps.map, normalMap: wallMaps.normalMap, normalScale: new THREE.Vector2(0.65, 0.65), roughnessMap: wallMaps.roughnessMap, roughness: 0.9, metalness: 0.02 })
+  const boundaryGlow = new THREE.MeshStandardMaterial({ color: 0x93866a, metalness: 0.45, roughness: 0.62 })
   const boundary = map.arenaLimit + 1.3
   for (const side of [-1, 1]) {
     for (const vertical of [false, true]) {
@@ -249,10 +371,10 @@ export function buildMap(map: MapDefinition): BuiltMap {
   }
 
   const materials = {
-    cover: new THREE.MeshStandardMaterial({ color: 0x8a9aa4, map: coverMaps.map, normalMap: coverMaps.normalMap, normalScale: new THREE.Vector2(0.75, 0.75), roughnessMap: coverMaps.roughnessMap, metalness: 0.65, roughness: 0.65 }),
-    wall: new THREE.MeshStandardMaterial({ color: 0x7b8995, map: wallMaps.map, normalMap: wallMaps.normalMap, normalScale: new THREE.Vector2(0.6, 0.6), roughnessMap: wallMaps.roughnessMap, emissive: 0x142c35, emissiveIntensity: 0.12, roughness: 0.75, metalness: 0.4 }),
-    container: new THREE.MeshStandardMaterial({ color: 0xffffff, map: createContainerTexture(), roughness: 0.62, metalness: 0.55 }),
-    pillar: new THREE.MeshStandardMaterial({ color: 0x20273a, emissive: 0x49319a, emissiveIntensity: 0.55 }),
+    cover: new THREE.MeshStandardMaterial({ color: 0xc1c4c2, map: coverMaps.map, normalMap: coverMaps.normalMap, normalScale: new THREE.Vector2(0.65, 0.65), roughnessMap: coverMaps.roughnessMap, metalness: 0.42, roughness: 0.68 }),
+    wall: new THREE.MeshStandardMaterial({ color: 0xc7c5bf, map: wallMaps.map, normalMap: wallMaps.normalMap, normalScale: new THREE.Vector2(0.7, 0.7), roughnessMap: wallMaps.roughnessMap, roughness: 0.9, metalness: 0.02 }),
+    container: new THREE.MeshStandardMaterial({ color: 0xffffff, map: createContainerTexture(), roughness: 0.72, metalness: 0.38 }),
+    pillar: new THREE.MeshStandardMaterial({ color: 0x515653, metalness: 0.3, roughness: 0.7 }),
   }
   const boxGeometry = new THREE.BoxGeometry(1, 1, 1)
   const transform = new THREE.Object3D()
@@ -276,40 +398,35 @@ export function buildMap(map: MapDefinition): BuiltMap {
     group.add(instances)
   }
 
-  // Casse di legno con assi e barili industriali colorati.
-  const crates = map.obstacles.filter((definition) => definition.style === 'crate')
-  if (crates.length > 0) {
-    const crateMesh = new THREE.InstancedMesh(boxGeometry, new THREE.MeshStandardMaterial({ color: 0xffffff, map: createCrateTexture(), roughness: 0.85 }), crates.length)
-    crateMesh.castShadow = true
-    crateMesh.receiveShadow = true
-    crates.forEach((definition, index) => {
-      transform.position.set(definition.x, definition.height / 2, definition.z)
-      transform.scale.set(definition.width, definition.height, definition.depth)
-      transform.rotation.set(0, 0, 0)
-      transform.updateMatrix()
-      crateMesh.setMatrixAt(index, transform.matrix)
+  // Casse e barili usano modelli locali; i vecchi solidi restano solo come fallback.
+  const crateFallback = new THREE.MeshStandardMaterial({ color: 0xffffff, map: createCrateTexture(), roughness: 0.85 })
+  for (const definition of map.obstacles.filter((candidate) => candidate.style === 'crate')) {
+    const model = createEnvironmentModel('wooden_military_crate', new THREE.Vector3(definition.width, definition.height, definition.depth)) ?? new THREE.Mesh(boxGeometry, crateFallback)
+    if (model instanceof THREE.Mesh) model.scale.set(definition.width, definition.height, definition.depth)
+    model.position.set(definition.x, model instanceof THREE.Mesh ? definition.height / 2 : 0, definition.z)
+    model.traverse((object) => {
+      if (object instanceof THREE.Mesh) {
+        object.castShadow = true
+        object.receiveShadow = true
+      }
     })
-    crateMesh.instanceMatrix.needsUpdate = true
-    group.add(crateMesh)
+    group.add(model)
   }
   const barrelDefinitions = map.obstacles.filter((definition) => definition.style === 'barrel')
-  if (barrelDefinitions.length > 0) {
-    const barrelMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.5, 0.5, 1, 14), new THREE.MeshStandardMaterial({ color: 0xffffff, map: createBarrelTexture(), metalness: 0.5, roughness: 0.5 }), barrelDefinitions.length)
-    barrelMesh.castShadow = true
-    barrelMesh.receiveShadow = true
-    const barrelColors = [0x8c2f2a, 0x2d5f7a, 0xb08a2a, 0x3f6e3a]
-    barrelDefinitions.forEach((definition, index) => {
-      transform.position.set(definition.x, definition.height / 2, definition.z)
-      transform.scale.set(definition.width, definition.height, definition.depth)
-      transform.rotation.set(0, index * 0.7, 0)
-      transform.updateMatrix()
-      barrelMesh.setMatrixAt(index, transform.matrix)
-      barrelMesh.setColorAt(index, new THREE.Color(barrelColors[index % barrelColors.length]!))
+  const barrelFallback = new THREE.MeshStandardMaterial({ color: 0x536978, map: createBarrelTexture(), metalness: 0.5, roughness: 0.5 })
+  barrelDefinitions.forEach((definition, index) => {
+    const model = createEnvironmentModel('barrel_03', new THREE.Vector3(definition.width, definition.height, definition.depth)) ?? new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 1, 14), barrelFallback)
+    if (model instanceof THREE.Mesh) model.scale.set(definition.width, definition.height, definition.depth)
+    model.position.set(definition.x, model instanceof THREE.Mesh ? definition.height / 2 : 0, definition.z)
+    model.rotation.y = index * 0.7
+    model.traverse((object) => {
+      if (object instanceof THREE.Mesh) {
+        object.castShadow = true
+        object.receiveShadow = true
+      }
     })
-    barrelMesh.instanceMatrix.needsUpdate = true
-    if (barrelMesh.instanceColor) barrelMesh.instanceColor.needsUpdate = true
-    group.add(barrelMesh)
-  }
+    group.add(model)
+  })
 
   // Auto e muletti: carrozzeria, abitacolo, fari.
   const carPaint = [0x7a1f2b, 0x24445e, 0xb8b2a4, 0x2c2f33]
@@ -317,6 +434,13 @@ export function buildMap(map: MapDefinition): BuiltMap {
   const tireMaterial = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.9 })
   const lightMaterial = new THREE.MeshStandardMaterial({ color: 0xfff0d0, emissive: 0xffd28a, emissiveIntensity: 1.4 })
   map.obstacles.filter((definition) => definition.style === 'car').forEach((definition, index) => {
+    const realisticCar = createEnvironmentModel('covered_car', new THREE.Vector3(definition.width, definition.height, definition.depth))
+    if (realisticCar) {
+      realisticCar.position.set(definition.x, 0, definition.z)
+      if (definition.depth <= definition.width) realisticCar.rotation.y = Math.PI / 2
+      group.add(realisticCar)
+      return
+    }
     const car = new THREE.Group()
     const alongZ = definition.depth > definition.width
     const length = alongZ ? definition.depth : definition.width
@@ -362,7 +486,7 @@ export function buildMap(map: MapDefinition): BuiltMap {
     lod.addLevel(high, 0)
     lod.addLevel(low, 22)
     group.add(lod)
-    const light = new THREE.PointLight(0x6546ff, 22, 14)
+    const light = new THREE.PointLight(0xffd2a0, 18, 14)
     light.position.set(definition.x, definition.height * 0.75, definition.z)
     group.add(light)
   }
@@ -370,27 +494,10 @@ export function buildMap(map: MapDefinition): BuiltMap {
   addStructureMeshes(group, map, getMapStructures(map))
 
   for (const definition of map.doors) {
-    const doorGroup = new THREE.Group()
+    const alongX = definition.width >= definition.depth
+    const doorGroup = createDoorModel(Math.max(definition.width, definition.depth), definition.height)
     doorGroup.position.set(definition.x, 0, definition.z)
-    const panel = new THREE.Mesh(
-      new THREE.BoxGeometry(definition.width, definition.height, definition.depth),
-      new THREE.MeshStandardMaterial({ color: 0x29313d, metalness: 0.8, roughness: 0.3 }),
-    )
-    panel.position.y = definition.height / 2
-    panel.castShadow = true
-    doorGroup.add(panel)
-    const stripe = new THREE.Mesh(
-      new THREE.BoxGeometry(definition.width + 0.04, 0.08, definition.depth + 0.04),
-      new THREE.MeshStandardMaterial({ color: 0xffb657, emissive: 0xff6d21, emissiveIntensity: 1.5 }),
-    )
-    stripe.position.y = definition.height * 0.65
-    doorGroup.add(stripe)
-    const lock = new THREE.Mesh(
-      new THREE.BoxGeometry(Math.min(0.5, definition.width + 0.06), 0.5, Math.min(0.5, definition.depth + 0.06)),
-      new THREE.MeshStandardMaterial({ color: 0xffd28a, emissive: 0xff8a2a, emissiveIntensity: 1.2 }),
-    )
-    lock.position.y = definition.height * 0.45
-    doorGroup.add(lock)
+    if (!alongX) doorGroup.rotation.y = Math.PI / 2
     group.add(doorGroup)
     const obstacle = createDoorSolid(definition)
     obstacles.push(obstacle)

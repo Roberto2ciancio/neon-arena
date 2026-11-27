@@ -10,6 +10,7 @@ import type { ColorGrade, PostEffects } from './colorGrading'
 import type { GraphicsQuality } from './graphics'
 import type { MapTheme } from './maps'
 import { installHeightFog } from './heightFog'
+import { getEnvironmentTexture } from './skyAssets'
 
 // Prima di qualsiasi compilazione di materiali: la nebbia diventa più fitta vicino al suolo.
 installHeightFog()
@@ -169,10 +170,10 @@ export class RenderPipeline {
       this.setSize(this.width, this.height)
     }
     const high = quality === 'high'
-    this.scene.environment = quality === 'low' ? null : this.environment
+    this.scene.environment = this.environment
     this.applyPendingEnvironment()
     // Il cielo notturno della mappa è più buio dello studio usato prima: intensità più alta.
-    this.scene.environmentIntensity = high ? 0.85 : 0.6
+    this.scene.environmentIntensity = high ? 0.85 : quality === 'low' ? 0.38 : 0.6
     this.ambientOcclusion.enabled = this.effects.ambientOcclusion
     this.bloom.enabled = this.effects.bloom
     // Sempre attivo quando si compone: contiene anche tone mapping e sRGB.
@@ -203,7 +204,7 @@ export class RenderPipeline {
   }
 
   /**
-   * Riflessi coerenti con il cielo della mappa: un cielo a gradiente con qualche lampada,
+   * Riflessi coerenti con il cielo HDR della mappa, con fallback procedurale,
    * trasformato una volta sola in mappa d'ambiente e tenuto in memoria per mappa.
    */
   setEnvironmentTheme(theme: MapTheme): void {
@@ -273,6 +274,8 @@ export class RenderPipeline {
 }
 
 function createThemeEnvironment(renderer: THREE.WebGLRenderer, theme: MapTheme): THREE.Texture {
+  const hdr = getEnvironmentTexture(theme)
+  if (hdr) return hdr
   const scene = new THREE.Scene()
   const geometry = new THREE.SphereGeometry(50, 32, 16)
   const colors: number[] = []

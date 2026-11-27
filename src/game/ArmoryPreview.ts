@@ -23,8 +23,8 @@ export class ArmoryPreview {
   private last = 0
 
   constructor(private readonly canvas: HTMLCanvasElement) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true })
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true })
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5))
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
     this.scene.add(new THREE.HemisphereLight(0xb9c9ff, 0x20202a, 2.2))
@@ -94,6 +94,10 @@ export class ArmoryPreview {
 
   private readonly loop = (time: number): void => {
     if (!this.running) return
+    if (time - this.last < 1000 / 30) {
+      this.frame = requestAnimationFrame(this.loop)
+      return
+    }
     const delta = Math.min(0.05, (time - this.last) / 1000)
     this.last = time
     const width = this.canvas.clientWidth

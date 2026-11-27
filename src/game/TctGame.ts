@@ -25,8 +25,9 @@ import { getGroundHeight, resolveBodyCollisions } from './world'
 import { getRollDip, PlayerController, readMovementInput } from './PlayerController'
 import { CombatEffects } from './effects'
 import { disposeObject } from './equipmentModels'
+import { disposeGeometry } from './assetResources'
 import { buildMap } from './mapBuilder'
-import { disposeMaterialVariants, setLambertMaterials } from './materialQuality'
+import { disposeMaterialVariants, setMenuBasicMaterials } from './materialQuality'
 import { DEPOT_06, MAPS } from './maps'
 import type { MapDefinition } from './maps'
 import type { EnemyModel } from './models'
@@ -206,6 +207,7 @@ export class TctGame implements TouchTarget {
   }
 
   setGraphicsQuality(quality: GraphicsQuality): void {
+    setMenuBasicMaterials(this.mapContent.group, false)
     this.graphicsQuality = quality
     const settings = getGraphicsSettings(quality)
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, settings.pixelRatioCap))
@@ -235,7 +237,7 @@ export class TctGame implements TouchTarget {
         material.needsUpdate = true
       }
     })
-    setLambertMaterials(this.mapContent.group, quality === 'low')
+    setMenuBasicMaterials(this.mapContent.group, quality === 'low' && this.state === 'menu')
   }
 
   get isAudioMuted(): boolean {
@@ -371,7 +373,7 @@ export class TctGame implements TouchTarget {
     this.scene.remove(this.mapContent.group)
     this.mapContent.group.traverse((object) => {
       if (!(object instanceof THREE.Mesh) && !(object instanceof THREE.Line) && !(object instanceof THREE.Points)) return
-      object.geometry.dispose()
+      disposeGeometry(object.geometry)
       if (object instanceof THREE.Mesh) disposeMaterialVariants(object)
       else {
         const materials = Array.isArray(object.material) ? object.material : [object.material]
@@ -400,6 +402,7 @@ export class TctGame implements TouchTarget {
 
   private setState(state: GameState): void {
     this.state = state
+    setMenuBasicMaterials(this.mapContent.group, state === 'menu' && this.graphicsQuality === 'low')
     this.pipeline.setCompositing(state !== 'menu')
     this.weapons.setVisible(state !== 'menu' && this.alive)
     if (state !== 'playing' && document.pointerLockElement === this.renderer.domElement) document.exitPointerLock()
@@ -1029,11 +1032,17 @@ export class TctGame implements TouchTarget {
     }
   }
 
+  private menuRenderTime = 0
+
   private readonly animate = (time: number): void => {
     const frameDuration = Math.max(0, (time - this.lastTime) / 1000)
     const delta = Math.min(frameDuration, 0.05)
     this.lastTime = time
     if (this.active) {
+      if (this.state === 'menu' && time - this.menuRenderTime < 1000 / 15) {
+        this.animationId = requestAnimationFrame(this.animate)
+        return
+      }
       this.fpsTimer += frameDuration
       this.fpsFrames += 1
       if (this.fpsTimer >= 0.5) {
@@ -1055,7 +1064,8 @@ export class TctGame implements TouchTarget {
       this.renderer.shadowMap.needsUpdate = true
       this.shadowTimer = SHADOW_REFRESH_SECONDS
     }
-    this.pipeline.render()
+      if (document.hasFocus()) this.pipeline.render()
+      if (this.state === 'menu') this.menuRenderTime = performance.now() + 200
     }
     this.animationId = requestAnimationFrame(this.animate)
   }

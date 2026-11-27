@@ -1,0 +1,17 @@
+Weapon models: Mega Weapon Pack by 3DAssets.dev.
+License: CC0 1.0 Universal / public domain.
+License information: https://3dassets.dev/license
+
+Local files and source models:
+- rifle.glb: Battle Rifle, https://3dassets.dev/assets/33324
+  GLB: https://cdn.3dassets.dev/assets/33324/v1/model.glb
+- pistol.glb: Compact Pistol, https://3dassets.dev/assets/33290
+  GLB: https://cdn.3dassets.dev/assets/33290/v1/model.glb
+- sniper.glb: Straight Pull Rifle, https://3dassets.dev/assets/33341
+  GLB: https://cdn.3dassets.dev/assets/33341/v1/model.glb
+- shotgun.glb: Semi Automatic Shotgun, https://3dassets.dev/assets/33310
+  GLB: https://cdn.3dassets.dev/assets/33310/v1/model.glb
+- lmg.glb: Top Fed LMG, https://3dassets.dev/assets/33344
+  GLB: https://cdn.3dassets.dev/assets/33344/v1/model.glb
+
+Models are bundled in this local project; the game does not fetch them from external servers.

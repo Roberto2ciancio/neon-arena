@@ -87,15 +87,17 @@ import { EquipmentSystem } from './EquipmentSystem'
 import type { DeployableKind, EquipmentTarget, ThrowableKind } from './EquipmentSystem'
 import { CombatEffects } from './effects'
 import { createStationModel, disposeObject, setStationLabel, STATION_COLORS } from './equipmentModels'
+import { disposeGeometry } from './assetResources'
 import type { StationModel } from './equipmentModels'
 import { buildMap } from './mapBuilder'
-import { disposeMaterialVariants, setLambertMaterials } from './materialQuality'
+import { disposeMaterialVariants, setMenuBasicMaterials } from './materialQuality'
 import type { BuiltDoor } from './mapBuilder'
 import type { AccessibilitySettings } from './accessibility'
 import { FIELD_ATTACHMENTS, MAPS, STATION_13, STATION_COSTS } from './maps'
 import type { MapDefinition, PurchasableWeapon, StationDefinition } from './maps'
 import { createEnemyModel, getTorsoPitch } from './models'
 import type { EnemyModel } from './models'
+import { isRealisticEnemy, selectRealisticClip, setRealisticClip, updateRealisticEnemyMixer } from './realisticEnemies'
 import { applyUpgrade, createBaseStats, FIRST_LEVEL_XP, getNextLevelXp, getUpgradeChoices, UPGRADE_KEYS } from './upgrades'
 import { WEAPONS } from './weapons'
 import type { WeaponId } from './weapons'
@@ -590,7 +592,7 @@ export class Game implements TouchTarget {
     this.weapons.configure(this.loadout)
     this.equipment = this.createEquipmentSystem()
     this.equipment.onTurretShot = (from, to) => this.spawnTracer(from, to)
-    const weaponLight = new THREE.PointLight(0xd8e6ff, 3, 4)
+    const weaponLight = new THREE.PointLight(0xe4e9f2, 2.4, 7)
     weaponLight.position.set(0.2, 0.35, 0.25)
     this.camera.add(weaponLight)
     this.scene.add(this.camera)
@@ -619,6 +621,7 @@ export class Game implements TouchTarget {
   }
 
   setGraphicsQuality(quality: GraphicsQuality): void {
+    setMenuBasicMaterials(this.mapContent.group, false)
     this.graphicsQuality = quality
     const settings = getGraphicsSettings(quality)
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, settings.pixelRatioCap))
@@ -649,7 +652,7 @@ export class Game implements TouchTarget {
         material.needsUpdate = true
       }
     })
-    setLambertMaterials(this.mapContent.group, quality === 'low')
+    setMenuBasicMaterials(this.mapContent.group, quality === 'low' && this.state === 'menu')
   }
 
   get isAudioMuted(): boolean {
@@ -736,7 +739,7 @@ export class Game implements TouchTarget {
     this.scene.remove(this.mapContent.group)
     this.mapContent.group.traverse((object) => {
       if (!(object instanceof THREE.Mesh) && !(object instanceof THREE.Line) && !(object instanceof THREE.Points)) return
-      object.geometry.dispose()
+      disposeGeometry(object.geometry)
       if (object instanceof THREE.Mesh) disposeMaterialVariants(object)
       else {
         const materials = Array.isArray(object.material) ? object.material : [object.material]
@@ -821,6 +824,7 @@ export class Game implements TouchTarget {
     this.random = this.dailyKey && options.daily ? createSeededRandom(options.daily.seed) : Math.random
     this.clearEntities()
     this.setMap(map)
+    setMenuBasicMaterials(this.mapContent.group, false)
     this.resetObjectives()
     this.setupMode()
     this.spawnLore(options.foundLore ?? [])
@@ -1099,6 +1103,7 @@ export class Game implements TouchTarget {
   private setState(state: GameState): void {
     if (state !== 'playing') this.music.stop()
     this.state = state
+    setMenuBasicMaterials(this.mapContent.group, state === 'menu' && this.graphicsQuality === 'low')
     this.pipeline.setCompositing(state !== 'menu')
     this.weapons.setVisible(state !== 'menu')
     if (state !== 'playing' && document.pointerLockElement === this.renderer.domElement) document.exitPointerLock()
@@ -1358,6 +1363,7 @@ export class Game implements TouchTarget {
     model.group.scale.setScalar((elite ? 1.12 : isGolden ? 1.08 : 1) * eventScale)
     model.body.material.emissive.setHex(0x000000)
     model.body.material.emissiveIntensity = 0
+    setRealisticClip(model, 'SPAWN')
     model.leftLeg.rotation.x = 0
     model.rightLeg.rotation.x = 0
     model.leftArm.rotation.x = 0
@@ -2174,6 +2180,7 @@ export class Game implements TouchTarget {
 
   private updateEnemies(delta: number): void {
     for (const enemy of this.enemies) {
+      updateRealisticEnemyMixer(enemy.model, delta)
       enemy.attackCooldown -= delta
       enemy.specialCooldown -= delta
       enemy.slowTimer = Math.max(0, enemy.slowTimer - delta)
@@ -2211,6 +2218,7 @@ export class Game implements TouchTarget {
         enemy.model.leftArm.rotation.x = -2.4 + rise
         enemy.model.rightArm.rotation.x = -2.2 + rise
         if (enemy.spawnTimer === 0) enemy.model.group.position.y = 0
+        setRealisticClip(enemy.model, 'SPAWN')
         continue
       }
 
@@ -2226,6 +2234,7 @@ export class Game implements TouchTarget {
         enemy.model.rightArm.rotation.x = -0.5
         moveBody(enemy.body, this.frameVectors.stun.copy(enemy.knockback).multiplyScalar(delta), delta, enemy.radius, Math.min(enemy.model.height, 1.9), this.obstacles, this.map.arenaLimit)
         enemy.knockback.multiplyScalar(Math.exp(-delta * 8))
+        setRealisticClip(enemy.model, 'IDLE')
         continue
       }
       // Bersaglio: l'esca se è vicina, una posizione falsata se il giocatore è nel fumo.
@@ -2488,6 +2497,13 @@ export class Game implements TouchTarget {
         enemy.model.leftArm.rotation.x = -1.2 - swing * 1.4
         enemy.model.rightArm.rotation.x = -1.1 - swing * 1.6
       }
+      setRealisticClip(enemy.model, selectRealisticClip({
+        spawnTimer: enemy.spawnTimer,
+        attackAnim: enemy.attackAnim,
+        hitFlash: enemy.hitFlash,
+        moving: movement.lengthSq() > 0,
+        running: enemy.kind === 'runner' || enemy.speed > 3.4,
+      }))
       // Chi sale su casse o coperture basse non è più al sicuro: gli zombie colpiscono verso l'alto.
       const verticalReach = isBoss(enemy.kind) ? 2.6 : 1.9
       const canStrike = sameLevel ? playerDistance < enemy.radius + 0.65 : verticalGap > 0 && verticalGap < verticalReach && playerDistance < enemy.radius + 0.9
@@ -3108,6 +3124,11 @@ export class Game implements TouchTarget {
     dying.elapsed += delta
     const t = dying.elapsed
     const group = dying.model.group
+    const realistic = isRealisticEnemy(dying.model)
+    if (realistic) {
+      setRealisticClip(dying.model, 'DEAD')
+      updateRealisticEnemyMixer(dying.model, delta)
+    }
     let angle: number
     if (dying.style === 'launch') {
       dying.push.y -= 18 * delta
@@ -3134,12 +3155,14 @@ export class Game implements TouchTarget {
         if (fall >= 1) angle -= Math.sin((t - 0.5) * 22) * 0.07 * Math.exp(-(t - 0.5) * 7)
       }
     }
-    this.tiltQuaternion.setFromAxisAngle(dying.axis, angle)
-    if (dying.style === 'spin') {
-      this.spinQuaternion.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, Math.min(1, t / 0.5) * 2.4)
-      group.quaternion.copy(this.tiltQuaternion).multiply(this.spinQuaternion).multiply(dying.base)
-    } else {
-      group.quaternion.copy(this.tiltQuaternion).multiply(dying.base)
+    if (!realistic) {
+      this.tiltQuaternion.setFromAxisAngle(dying.axis, angle)
+      if (dying.style === 'spin') {
+        this.spinQuaternion.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, Math.min(1, t / 0.5) * 2.4)
+        group.quaternion.copy(this.tiltQuaternion).multiply(this.spinQuaternion).multiply(dying.base)
+      } else {
+        group.quaternion.copy(this.tiltQuaternion).multiply(dying.base)
+      }
     }
     // Arti e testa seguono con un piccolo ritardo, come se fossero molli.
     const flail = Math.exp(-t * 3.5)
@@ -4329,6 +4352,8 @@ export class Game implements TouchTarget {
       enemy.model.body.material.emissive.setHex(enemy.hitFlash > 0 ? 0x882233 : enemy.golden ? 0xb88a00 : enemy.elite ? 0x7a5200 : 0x000000)
       enemy.model.body.material.emissiveIntensity = enemy.hitFlash > 0 ? 1.8 : eliteGlow
       const speed = before.distanceTo(enemy.model.group.position) / Math.max(delta, 0.001)
+      updateRealisticEnemyMixer(enemy.model, delta)
+      setRealisticClip(enemy.model, selectRealisticClip({ spawnTimer: enemy.spawnTimer, attackAnim: enemy.attackAnim, hitFlash: enemy.hitFlash, moving: speed > 0.08, running: speed > 3.4 }))
       const walk = Math.sin(this.elapsed * 7 + enemy.phase) * Math.min(1, speed / 2) * 0.6
       enemy.model.leftLeg.rotation.x = walk
       enemy.model.rightLeg.rotation.x = -walk
@@ -4475,6 +4500,8 @@ export class Game implements TouchTarget {
     this.camera.lookAt(0, 2, 0)
   }
 
+  private menuRenderTime = 0
+
   private readonly animate = (time: number): void => {
     const frameDuration = Math.max(0, (time - this.lastTime) / 1000)
     let delta = Math.min(frameDuration, 0.05)
@@ -4485,6 +4512,10 @@ export class Game implements TouchTarget {
     }
     this.lastTime = time
     if (this.renderer.domElement.classList.contains('hidden')) {
+      this.animationId = requestAnimationFrame(this.animate)
+      return
+    }
+    if (this.state === 'menu' && time - this.menuRenderTime < 1000 / 15) {
       this.animationId = requestAnimationFrame(this.animate)
       return
     }
@@ -4504,7 +4535,8 @@ export class Game implements TouchTarget {
       this.renderer.shadowMap.needsUpdate = true
       this.shadowTimer = SHADOW_REFRESH_SECONDS
     }
-    this.pipeline.render()
+    if (document.hasFocus()) this.pipeline.render()
+    if (this.state === 'menu') this.menuRenderTime = performance.now() + 200
     this.animationId = requestAnimationFrame(this.animate)
   }
 

@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import type { AttachmentSelection } from './attachments'
 import type { CamoId } from './cosmetics'
 import type { WeaponModel } from './models'
+import { createWeaponAsset } from './weaponAssets'
 import type { MeleeId, WeaponCategory, WeaponDefinition } from './weapons'
 
 /** Proporzioni del modello per categoria (metri, asse -z in avanti). */
@@ -134,8 +135,16 @@ export interface ViewWeaponOptions {
   hands?: boolean
 }
 
-/** Arma in prima persona generata per categoria, con accessori e mimetica. */
+/** Arma in prima persona: asset realistico locale, con fallback procedurale per modelli speciali o assenti. */
 export function createViewWeapon(weapon: WeaponDefinition, attachments: AttachmentSelection = {}, options: ViewWeaponOptions = {}): WeaponModel {
+  const camo = options.camo ?? 'standard'
+  const realistic = createWeaponAsset(weapon, attachments, {
+    camoMap: getCamoTexture(camo),
+    gold: camo === 'gold',
+    gloveColor: options.gloveColor,
+    hands: options.hands,
+  })
+  if (realistic) return realistic
   const shape = SHAPES[weapon.category]
   const group = new THREE.Group()
   const body = createBodyMaterial(options.camo ?? 'standard')

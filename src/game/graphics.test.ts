@@ -9,9 +9,9 @@ describe('impostazioni grafiche', () => {
     expect(normalizeGraphicsQuality(null)).toBe('medium')
   })
 
-  it('riduce risoluzione e disattiva ombre al preset basso', () => {
+  it('riserva ombre e risoluzione maggiore ai preset medio e alto', () => {
     expect(getGraphicsSettings('low')).toEqual({ pixelRatioCap: 0.6, shadows: false, staticLights: 0 })
-    expect(getGraphicsSettings('medium')).toEqual({ pixelRatioCap: 0.85, shadows: false, staticLights: 2 })
+    expect(getGraphicsSettings('medium')).toEqual({ pixelRatioCap: 0.85, shadows: true, staticLights: 2 })
     expect(getGraphicsSettings('high')).toEqual({ pixelRatioCap: 1.5, shadows: true, staticLights: 4 })
   })
 })

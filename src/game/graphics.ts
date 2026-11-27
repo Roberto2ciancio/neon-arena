@@ -14,6 +14,6 @@ export function getGraphicsSettings(quality: GraphicsQuality): GraphicsSettings 
   switch (quality) {
     case 'low': return { pixelRatioCap: 0.6, shadows: false, staticLights: 0 }
     case 'high': return { pixelRatioCap: 1.5, shadows: true, staticLights: 4 }
-    default: return { pixelRatioCap: 0.85, shadows: false, staticLights: 2 }
+    default: return { pixelRatioCap: 0.85, shadows: true, staticLights: 2 }
   }
 }

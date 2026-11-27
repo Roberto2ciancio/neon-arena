@@ -1,0 +1,6 @@
+Animated Zombie
+Source: https://github.com/ImageParSeconde/Animated-Zombie
+Model and animations: scene.gltf, scene.bin, textures/zombie_MAT_baseColor.jpeg
+License: Boost Software License 1.0 (see LICENSE.txt).
+
+The asset is stored locally. The game does not load it from GitHub or Sketchfab.

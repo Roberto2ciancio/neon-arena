@@ -1,9 +1,10 @@
 import * as THREE from 'three'
+import { getPhotographicMaterialMaps, surfaceKindForPalette } from './textureAssets'
 
 export interface IndustrialMaterialMaps {
-  map: THREE.CanvasTexture
-  normalMap: THREE.CanvasTexture
-  roughnessMap: THREE.CanvasTexture
+  map: THREE.Texture
+  normalMap: THREE.Texture
+  roughnessMap: THREE.Texture
 }
 
 function configureTexture(canvas: HTMLCanvasElement, repeat: number, color = false): THREE.CanvasTexture {
@@ -265,6 +266,8 @@ export function createFabricTexture(color: number, variant = 0): THREE.CanvasTex
 }
 
 export function createIndustrialMaterialMaps(base: string, line: string, repeat: number): IndustrialMaterialMaps {
+  const photographic = getPhotographicMaterialMaps(surfaceKindForPalette(base), repeat)
+  if (photographic) return photographic
   const albedo = createAlbedo(base, line)
   return {
     map: configureTexture(albedo, repeat, true),

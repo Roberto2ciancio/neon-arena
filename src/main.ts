@@ -7,6 +7,11 @@ import './style.css'
 import { GameAudio } from './game/audio'
 import { getLowHealthWarning } from './game/healing'
 import { Game } from './game/Game'
+import { loadRealisticEnemyAsset } from './game/realisticEnemies'
+import { loadPhotographicMaterials } from './game/textureAssets'
+import { loadEnvironmentAssets } from './game/environmentAssets'
+import { loadSkyAssets } from './game/skyAssets'
+import { loadWeaponAssets } from './game/weaponAssets'
 import { loadAccessibility, saveAccessibility } from './game/accessibility'
 import { SupabaseCloud } from './game/cloud'
 import { LeaderboardPanel } from './leaderboardPanel'
@@ -119,6 +124,30 @@ const TUTORIAL_KEYS = new Map(KEY_ACTIONS.map((action) => [action.defaultCode, a
 TUTORIAL_KEYS.set('ArrowUp', 'forward').set('ArrowDown', 'back').set('ArrowLeft', 'left').set('ArrowRight', 'right')
 
 const automaticQuality = new AutomaticQuality()
+
+if (import.meta.env.DEV) {
+  Object.assign(window, {
+    __neonArena: {
+      get game() { return game },
+      get tctGame() { return tctGame },
+      useCloud: (url: string, key: string) => {
+        cloud = new SupabaseCloud(url, key)
+        leaderboardPanel.invalidate()
+      },
+    },
+  })
+}
+
+const initiallyDisabledButtons = new Set<HTMLButtonElement>()
+const staticButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('button'))
+staticButtons.forEach((button) => {
+  if (button.disabled) initiallyDisabledButtons.add(button)
+  button.disabled = true
+})
+
+await Promise.all([loadRealisticEnemyAsset(), loadPhotographicMaterials(), loadEnvironmentAssets(), loadSkyAssets(), loadWeaponAssets()]).catch((error) => {
+  console.error('Asset realistici non disponibili:', error)
+})
 
 const game = new Game(byId('scene'), {
   onStateChange: updateState,
@@ -1583,7 +1612,7 @@ function onSessionMessage(message: HostMessage): void {
     renderLobby()
   }
   if (message.t === 'start' && selectedMode === 'tct') {
-    armoryScreen.close()
+    closeArmory()
     tctGame.start(session, message.mapId, message.players, currentLoadout('tct'))
   }
 }
@@ -1728,10 +1757,22 @@ const armoryScreen = new ArmoryScreen({
     return true
   },
 })
-byId<HTMLButtonElement>('armory-button').addEventListener('click', () => armoryScreen.open())
-byId<HTMLButtonElement>('armory-close').addEventListener('click', () => armoryScreen.close())
+function openArmory(): void {
+  game.setActive(false)
+  tctGame.setActive(false)
+  armoryScreen.open()
+}
+
+function closeArmory(): void {
+  armoryScreen.close()
+  game.setActive(selectedMode === 'zombies')
+  tctGame.setActive(selectedMode === 'tct')
+}
+
+byId<HTMLButtonElement>('armory-button').addEventListener('click', openArmory)
+byId<HTMLButtonElement>('armory-close').addEventListener('click', closeArmory)
 window.addEventListener('keydown', (event) => {
-  if (event.code === 'Escape' && armoryScreen.isOpen) armoryScreen.close()
+  if (event.code === 'Escape' && armoryScreen.isOpen) closeArmory()
 })
 renderPlayerLevel()
 
@@ -1763,6 +1804,7 @@ byId<HTMLSelectElement>('graphics-quality').addEventListener('change', (event) =
 })
 
 byId<HTMLButtonElement>('start-button').addEventListener('click', startRun)
+byId<HTMLButtonElement>('start-button').disabled = false
 byId<HTMLButtonElement>('restart-button').addEventListener('click', startRun)
 byId<HTMLButtonElement>('pause-button').addEventListener('click', () => activeGame().pause())
 byId<HTMLButtonElement>('resume-button').addEventListener('click', () => activeGame().resume())
@@ -1873,7 +1915,6 @@ renderProfile()
 void initializeCloud()
 void accountPanel.initialize()
 window.addEventListener('pagehide', () => session?.close())
-// Accesso di debug per i test visivi, solo in sviluppo.
 byId<HTMLInputElement>('account-hidden').addEventListener('change', async (event) => {
   const checkbox = event.target as HTMLInputElement
   const account = await accountPanel?.accountCredentials()
@@ -1886,19 +1927,9 @@ byId<HTMLInputElement>('account-hidden').addEventListener('change', async (event
   }
 })
 
-if (import.meta.env.DEV) {
-  Object.assign(window, {
-    __neonArena: {
-      game,
-      tctGame,
-      // Solo nei test: collega la classifica a un server finto (Playwright intercetta le richieste).
-      useCloud: (url: string, key: string) => {
-        cloud = new SupabaseCloud(url, key)
-        leaderboardPanel.invalidate()
-      },
-    },
-  })
-}
+for (const button of staticButtons) button.disabled = initiallyDisabledButtons.has(button)
+byId<HTMLButtonElement>('start-button').disabled = false
+
 if (import.meta.hot) import.meta.hot.dispose(() => {
   session?.close()
   game.destroy()

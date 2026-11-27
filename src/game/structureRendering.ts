@@ -3,6 +3,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { MapDefinition } from './maps'
 import type { ExpandedStructures, StructureBox, StructureStyle } from './structures'
 import { FLOOR_HEIGHT, getBuildingHeight, getDoorPoints } from './structures'
+import { getPhotographicMaterialMaps } from './textureAssets'
+import { getSkyTexture } from './skyAssets'
 
 type BoxLike = { min: readonly [number, number, number]; max: readonly [number, number, number] }
 
@@ -39,7 +41,7 @@ function mergedMesh(boxes: readonly BoxLike[], material: THREE.Material, tile: n
 }
 
 // ---------------------------------------------------------------------------
-// Texture procedurali delle facciate
+// Materiali delle facciate: set fotografici con fallback procedurali
 // ---------------------------------------------------------------------------
 
 function seeded(seed: number): () => number {
@@ -84,41 +86,43 @@ export function getStructureMaterial(style: StructureStyle | 'floor' | 'stair'):
   const random = seeded(style.length * 977 + 13)
   let material: THREE.MeshStandardMaterial
   if (style === 'brick') {
-    const map = canvasTexture((context, size) => {
-      context.fillStyle = '#3d2622'
-      context.fillRect(0, 0, size, size)
-      const rows = 8
-      const rowHeight = size / rows
-      for (let row = 0; row < rows; row += 1) {
-        const offset = row % 2 === 0 ? 0 : size / 8
-        for (let column = -1; column < 4; column += 1) {
-          const shade = 70 + Math.floor(random() * 40)
-          context.fillStyle = `rgb(${shade + 40}, ${Math.floor(shade * 0.55)}, ${Math.floor(shade * 0.45)})`
-          context.fillRect(column * (size / 4) + offset + 3, row * rowHeight + 3, size / 4 - 6, rowHeight - 6)
+    const photographic = getPhotographicMaterialMaps('brick', 1.4)
+    if (photographic) {
+      material = new THREE.MeshStandardMaterial({ color: 0xc9b7b0, map: photographic.map, normalMap: photographic.normalMap, normalScale: new THREE.Vector2(0.8, 0.8), roughnessMap: photographic.roughnessMap, roughness: 0.9, metalness: 0.02 })
+    } else {
+      const map = canvasTexture((context, size) => {
+        context.fillStyle = '#3d2622'
+        context.fillRect(0, 0, size, size)
+        const rows = 8
+        const rowHeight = size / rows
+        for (let row = 0; row < rows; row += 1) {
+          const offset = row % 2 === 0 ? 0 : size / 8
+          for (let column = -1; column < 4; column += 1) {
+            const shade = 70 + Math.floor(random() * 40)
+            context.fillStyle = `rgb(${shade + 40}, ${Math.floor(shade * 0.55)}, ${Math.floor(shade * 0.45)})`
+            context.fillRect(column * (size / 4) + offset + 3, row * rowHeight + 3, size / 4 - 6, rowHeight - 6)
+          }
         }
-      }
-      grime(context, size, random, 0.18)
-    })
-    material = new THREE.MeshStandardMaterial({ color: 0xc9b7b0, map, roughness: 0.92, metalness: 0.02 })
+        grime(context, size, random, 0.18)
+      })
+      material = new THREE.MeshStandardMaterial({ color: 0xc9b7b0, map, roughness: 0.92, metalness: 0.02 })
+    }
   } else if (style === 'industrial') {
-    const map = canvasTexture((context, size) => {
-      context.fillStyle = '#4b5a63'
-      context.fillRect(0, 0, size, size)
-      for (let x = 0; x < size; x += 16) {
-        const gradient = context.createLinearGradient(x, 0, x + 16, 0)
-        gradient.addColorStop(0, 'rgba(255,255,255,0.10)')
-        gradient.addColorStop(0.5, 'rgba(0,0,0,0.18)')
-        gradient.addColorStop(1, 'rgba(255,255,255,0.10)')
-        context.fillStyle = gradient
-        context.fillRect(x, 0, 16, size)
-      }
-      for (let index = 0; index < 14; index += 1) {
-        context.fillStyle = `rgba(120, 62, 30, ${0.08 + random() * 0.12})`
-        context.fillRect(random() * size, random() * size * 0.3 + size * 0.6, 4 + random() * 10, size * 0.4)
-      }
-      grime(context, size, random, 0.14)
-    })
-    material = new THREE.MeshStandardMaterial({ color: 0xb4c2c9, map, roughness: 0.6, metalness: 0.55 })
+    const photographic = getPhotographicMaterialMaps('metal', 1.2)
+    if (photographic) {
+      material = new THREE.MeshStandardMaterial({ color: 0xb9b9b2, map: photographic.map, normalMap: photographic.normalMap, normalScale: new THREE.Vector2(0.75, 0.75), roughnessMap: photographic.roughnessMap, roughness: 0.78, metalness: 0.35 })
+    } else {
+      const map = canvasTexture((context, size) => {
+        context.fillStyle = '#4b5a63'
+        context.fillRect(0, 0, size, size)
+        for (let x = 0; x < size; x += 16) {
+          context.fillStyle = 'rgba(0,0,0,0.16)'
+          context.fillRect(x, 0, 3, size)
+        }
+        grime(context, size, random, 0.14)
+      })
+      material = new THREE.MeshStandardMaterial({ color: 0xb4c2c9, map, roughness: 0.78, metalness: 0.35 })
+    }
   } else if (style === 'glass') {
     const map = canvasTexture((context, size) => {
       context.fillStyle = '#16303c'
@@ -135,33 +139,34 @@ export function getStructureMaterial(style: StructureStyle | 'floor' | 'stair'):
     })
     material = new THREE.MeshStandardMaterial({ color: 0xcfe7ef, map, roughness: 0.15, metalness: 0.75, emissive: 0x0c2632, emissiveIntensity: 0.35 })
   } else if (style === 'floor') {
-    const map = canvasTexture((context, size) => {
-      context.fillStyle = '#3a3f44'
-      context.fillRect(0, 0, size, size)
-      context.strokeStyle = 'rgba(0,0,0,0.35)'
-      context.lineWidth = 3
-      context.strokeRect(0, 0, size, size)
-      grime(context, size, random, 0.15)
-    })
-    material = new THREE.MeshStandardMaterial({ color: 0xa8b0b6, map, roughness: 0.85, metalness: 0.1 })
+    const photographic = getPhotographicMaterialMaps('pavers', 1)
+    if (photographic) {
+      material = new THREE.MeshStandardMaterial({ color: 0xa8b0b6, map: photographic.map, normalMap: photographic.normalMap, normalScale: new THREE.Vector2(0.65, 0.65), roughnessMap: photographic.roughnessMap, roughness: 0.86, metalness: 0.06 })
+    } else {
+      const map = canvasTexture((context, size) => {
+        context.fillStyle = '#3a3f44'
+        context.fillRect(0, 0, size, size)
+        context.strokeStyle = 'rgba(0,0,0,0.35)'
+        context.lineWidth = 3
+        context.strokeRect(0, 0, size, size)
+        grime(context, size, random, 0.15)
+      })
+      material = new THREE.MeshStandardMaterial({ color: 0xa8b0b6, map, roughness: 0.85, metalness: 0.1 })
+    }
   } else if (style === 'stair') {
     material = new THREE.MeshStandardMaterial({ color: 0x59636a, roughness: 0.55, metalness: 0.7 })
   } else {
-    const map = canvasTexture((context, size) => {
-      context.fillStyle = '#5d6469'
-      context.fillRect(0, 0, size, size)
-      context.strokeStyle = 'rgba(20,24,28,0.6)'
-      context.lineWidth = 3
-      context.strokeRect(1, 1, size - 2, size - 2)
-      context.fillStyle = 'rgba(20,24,28,0.5)'
-      for (const x of [size * 0.25, size * 0.75]) for (const y of [size * 0.25, size * 0.75]) {
-        context.beginPath()
-        context.arc(x, y, 4, 0, Math.PI * 2)
-        context.fill()
-      }
-      grime(context, size, random, 0.2)
-    })
-    material = new THREE.MeshStandardMaterial({ color: 0xb9c1c6, map, roughness: 0.9, metalness: 0.05 })
+    const photographic = getPhotographicMaterialMaps('concrete', 1.1)
+    if (photographic) {
+      material = new THREE.MeshStandardMaterial({ color: 0xb7b6b0, map: photographic.map, normalMap: photographic.normalMap, normalScale: new THREE.Vector2(0.8, 0.8), roughnessMap: photographic.roughnessMap, roughness: 0.94, metalness: 0.01 })
+    } else {
+      const map = canvasTexture((context, size) => {
+        context.fillStyle = '#777873'
+        context.fillRect(0, 0, size, size)
+        grime(context, size, random, 0.2)
+      })
+      material = new THREE.MeshStandardMaterial({ color: 0xb9c1c6, map, roughness: 0.94, metalness: 0.01 })
+    }
   }
   facadeCache.set(style, material)
   return material
@@ -177,12 +182,10 @@ function createSignTexture(text: string, color: string): THREE.CanvasTexture {
   canvas.height = 192
   const context = canvas.getContext('2d')
   if (context) {
-    context.fillStyle = 'rgba(6, 9, 16, 0.92)'
+    context.fillStyle = '#242522'
     context.fillRect(0, 0, 1024, 192)
-    context.shadowColor = color
-    context.shadowBlur = 28
     context.strokeStyle = color
-    context.lineWidth = 7
+    context.lineWidth = 5
     context.strokeRect(14, 14, 996, 164)
     context.fillStyle = '#f2fbfb'
     context.font = 'bold 104px sans-serif'
@@ -195,7 +198,7 @@ function createSignTexture(text: string, color: string): THREE.CanvasTexture {
   return texture
 }
 
-const SIGN_COLORS = ['#58f5e5', '#ff4f87', '#ffb657', '#9a7bff']
+const SIGN_COLORS = ['#b7aa86', '#9ba7aa', '#b59468', '#989d91']
 
 /** Mesh di edifici e torri: muri, solai, scale, ringhiere, cornici, luci e insegne. */
 export function addStructureMeshes(group: THREE.Group, map: MapDefinition, structures: ExpandedStructures): void {
@@ -272,7 +275,7 @@ export function addStructureMeshes(group: THREE.Group, map: MapDefinition, struc
   const panelMesh = mergedMesh(panels, new THREE.MeshStandardMaterial({ color: 0xfff1d6, emissive: 0xffd9a0, emissiveIntensity: 2.2 }), 1, false)
   if (panelMesh) group.add(panelMesh)
 
-  // Insegne al neon sopra l'ingresso principale e strisce luminose sui tetti.
+  // Insegne sopra l'ingresso principale e cornici metalliche sui tetti.
   const trims: BoxLike[] = []
   map.buildings.forEach((building, index) => {
     const height = getBuildingHeight(building)
@@ -300,7 +303,7 @@ export function addStructureMeshes(group: THREE.Group, map: MapDefinition, struc
     if (side === 'west') { sign.position.set(center.x - offset, y, center.z); sign.rotation.y = -Math.PI / 2 }
     group.add(sign)
   })
-  const trimMesh = mergedMesh(trims, new THREE.MeshStandardMaterial({ color: 0x58f5e5, emissive: 0x2ad7c8, emissiveIntensity: 1.6 }), 1, false)
+  const trimMesh = mergedMesh(trims, new THREE.MeshStandardMaterial({ color: 0x8e8b7e, metalness: 0.6, roughness: 0.46 }), 1, false)
   if (trimMesh) group.add(trimMesh)
 }
 
@@ -308,7 +311,15 @@ export function addStructureMeshes(group: THREE.Group, map: MapDefinition, struc
 // Cielo e skyline
 // ---------------------------------------------------------------------------
 
-export function createSky(colors: { top: number; horizon: number; glow: number } = { top: 0x05060d, horizon: 0x1d2240, glow: 0x4a2c5e }): THREE.Mesh {
+export function createSky(colors: { top: number; horizon: number; glow: number } = { top: 0x05060d, horizon: 0x1d2240, glow: 0x4a2c5e }, mapId = ''): THREE.Mesh {
+  const hdr = getSkyTexture(mapId)
+  if (hdr) {
+    const material = new THREE.MeshBasicMaterial({ map: hdr, side: THREE.BackSide, fog: false, toneMapped: false, color: mapId === 'depot-06' ? 0xffffff : 0x8090b0 })
+    const sky = new THREE.Mesh(new THREE.SphereGeometry(180, 32, 16), material)
+    sky.rotation.y = mapId === 'depot-06' ? 0.6 : 1.4
+    sky.renderOrder = -1
+    return sky
+  }
   const material = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
