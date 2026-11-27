@@ -954,6 +954,12 @@ test('boss: il Bruto cambia fase, il Tiranno lancia macigni e gli zombie sfondan
   })
   await expect(page.locator('#boss-name')).toHaveText('BRUTO')
   await expect(page.locator('#boss-phase')).toHaveText(/FASE 2|NUCLEO SCOPERTO/)
+  // Tornando al menu con il boss vivo la barra non deve restare sopra i pannelli.
+  await page.evaluate(() => (window as any).__neonArena.game.returnToMenu())
+  await expect(page.locator('#app')).toHaveAttribute('data-state', 'menu')
+  await expect(page.locator('#boss-bar')).toBeHidden()
+  await page.getByRole('button', { name: 'INIZIA RUN' }).click()
+  await expect(page.locator('#app')).toHaveAttribute('data-state', 'playing')
   // Il Tiranno, ferito, lancia un macigno e richiama gli Striscianti.
   await page.evaluate(() => {
     const game = (window as any).__neonArena.game

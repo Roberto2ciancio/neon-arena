@@ -251,6 +251,8 @@ function updateState(state: GameState): void {
   }
   currentState = state
   if (state !== 'playing') automaticQuality.reset()
+  // L'HUD non si aggiorna fuori partita: la barra del boss va spenta qui, o resta sopra il menu.
+  if (state !== 'playing') byId('boss-bar').classList.add('hidden')
   app.dataset.state = state
   menuScreen.classList.toggle('hidden', state !== 'menu')
   hud.classList.toggle('hidden', state === 'menu')
