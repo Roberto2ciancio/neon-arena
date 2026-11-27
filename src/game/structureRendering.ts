@@ -176,22 +176,46 @@ export function getStructureMaterial(style: StructureStyle | 'floor' | 'stair'):
 // Edifici
 // ---------------------------------------------------------------------------
 
+/** Insegna dipinta su lamiera: vernice scrostata, ruggine e colature, nessuna luce propria. */
 function createSignTexture(text: string, color: string): THREE.CanvasTexture {
   const canvas = document.createElement('canvas')
   canvas.width = 1024
   canvas.height = 192
   const context = canvas.getContext('2d')
   if (context) {
-    context.fillStyle = '#242522'
+    const random = seeded(text.length * 131 + text.charCodeAt(0))
+    context.fillStyle = '#2b2722'
     context.fillRect(0, 0, 1024, 192)
+    // Ruggine e sporco a macchie.
+    for (let stain = 0; stain < 70; stain += 1) {
+      context.fillStyle = random() > 0.5 ? `rgba(92, 52, 28, ${0.15 + random() * 0.3})` : `rgba(10, 9, 8, ${0.2 + random() * 0.3})`
+      context.beginPath()
+      context.ellipse(random() * 1024, random() * 192, 8 + random() * 60, 4 + random() * 26, random() * Math.PI, 0, Math.PI * 2)
+      context.fill()
+    }
     context.strokeStyle = color
+    context.globalAlpha = 0.6
     context.lineWidth = 5
     context.strokeRect(14, 14, 996, 164)
-    context.fillStyle = '#f2fbfb'
+    context.globalAlpha = 1
+    context.fillStyle = '#c9c0a9'
     context.font = 'bold 104px sans-serif'
     context.textAlign = 'center'
     context.textBaseline = 'middle'
     context.fillText(text, 512, 100)
+    // Vernice scrostata sulle lettere e colature verso il basso.
+    for (let chip = 0; chip < 160; chip += 1) {
+      context.fillStyle = `rgba(43, 39, 34, ${0.5 + random() * 0.5})`
+      context.fillRect(random() * 1024, 30 + random() * 140, 2 + random() * 9, 2 + random() * 6)
+    }
+    for (let drip = 0; drip < 14; drip += 1) {
+      const x = random() * 1024
+      const gradient = context.createLinearGradient(0, 120, 0, 192)
+      gradient.addColorStop(0, 'rgba(70, 36, 18, 0.55)')
+      gradient.addColorStop(1, 'rgba(70, 36, 18, 0)')
+      context.fillStyle = gradient
+      context.fillRect(x, 120 + random() * 30, 3 + random() * 4, 72)
+    }
   }
   const texture = new THREE.CanvasTexture(canvas)
   texture.colorSpace = THREE.SRGBColorSpace
@@ -204,7 +228,7 @@ const SIGN_COLORS = ['#b7aa86', '#9ba7aa', '#b59468', '#989d91']
 export function addStructureMeshes(group: THREE.Group, map: MapDefinition, structures: ExpandedStructures): void {
   const byMaterial = new Map<THREE.Material, { boxes: StructureBox[]; tile: number; shadows: boolean }>()
   const metal = new THREE.MeshStandardMaterial({ color: 0x2c353b, metalness: 0.85, roughness: 0.32 })
-  const hazard = new THREE.MeshStandardMaterial({ color: 0xd8a43c, emissive: 0x3a2508, emissiveIntensity: 0.4, metalness: 0.4, roughness: 0.55 })
+  const hazard = new THREE.MeshStandardMaterial({ color: 0x9a7a3c, emissive: 0x3a2508, emissiveIntensity: 0.08, metalness: 0.4, roughness: 0.7 })
   const roofUnit = new THREE.MeshStandardMaterial({ color: 0x77828a, metalness: 0.7, roughness: 0.4 })
   const add = (material: THREE.Material, box: StructureBox, tile = 2, shadows = true): void => {
     const entry = byMaterial.get(material) ?? { boxes: [], tile, shadows }
@@ -293,7 +317,8 @@ export function addStructureMeshes(group: THREE.Group, map: MapDefinition, struc
     const color = SIGN_COLORS[index % SIGN_COLORS.length]!
     const sign = new THREE.Mesh(
       new THREE.PlaneGeometry(Math.min(5.5, building.width * 0.6), 1.03),
-      new THREE.MeshBasicMaterial({ map: createSignTexture(building.name, color), transparent: true }),
+      // Illuminata dalla scena (torcia, lampade): nel buio si legge solo puntandoci la luce.
+      new THREE.MeshStandardMaterial({ map: createSignTexture(building.name, color), roughness: 0.75, metalness: 0.2, emissive: 0xffffff, emissiveMap: null, emissiveIntensity: 0 }),
     )
     const offset = 0.2
     const y = Math.min(FLOOR_HEIGHT - 0.25, 2.95)

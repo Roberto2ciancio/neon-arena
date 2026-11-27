@@ -184,12 +184,12 @@ function createLabelTexture(title: string, subtitle: string, color: string): THR
   canvas.height = 256
   const context = canvas.getContext('2d')
   if (context) {
-    context.fillStyle = 'rgba(6, 10, 18, 0.88)'
+    context.fillStyle = 'rgba(16, 13, 11, 0.9)'
     context.fillRect(0, 0, 512, 256)
     context.strokeStyle = color
     context.lineWidth = 6
     context.strokeRect(8, 8, 496, 240)
-    context.fillStyle = '#e8f6f5'
+    context.fillStyle = '#cfc4ab'
     // Il titolo si rimpicciolisce finché non entra nella cornice (es. "CASSA MISTERIOSA").
     let size = 60
     context.font = `bold ${size}px sans-serif`
@@ -208,7 +208,11 @@ function createLabelTexture(title: string, subtitle: string, color: string): THR
   return texture
 }
 
-export const STATION_COLORS = { weapon: 0xffb657, ammo: 0x58f5e5, medkit: 0x72ff8b, box: 0xb66bff } as const
+/** Colori delle postazioni: tinte spente da horror, riconoscibili ma non al neon. */
+export const STATION_COLORS = { weapon: 0xb98a4e, ammo: 0x7f9a94, medkit: 0x7f9a66, box: 0x8a7096 } as const
+
+/** Intensità delle parti luminose delle postazioni: tenui, la luce vera è la torcia. */
+export const STATION_GLOW = { hologramOpacity: 0.35, beamOpacity: 0.05, accentEmissive: 0.5 } as const
 
 /** Terminale d'acquisto con ologramma rotante e cartellino del prezzo. */
 /** Aggiorna titolo e prezzo sullo schermo della postazione (le armi cambiano a ogni ondata). */
@@ -225,7 +229,7 @@ export function createStationModel(kind: keyof typeof STATION_COLORS, title: str
   const css = `#${color.toString(16).padStart(6, '0')}`
   const group = new THREE.Group()
   const metal = new THREE.MeshStandardMaterial({ color: 0x252e35, metalness: 0.8, roughness: 0.35 })
-  const accent = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 1.2 })
+  const accent = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: STATION_GLOW.accentEmissive, roughness: 0.6 })
   const base = new THREE.Mesh(new RoundedBoxGeometry(0.9, 0.9, 0.55, 3, 0.05), metal)
   base.position.y = 0.45
   base.castShadow = true
@@ -242,7 +246,7 @@ export function createStationModel(kind: keyof typeof STATION_COLORS, title: str
   const hologram = new THREE.Group()
   hologram.position.y = 1.35
   group.add(hologram)
-  const holoMaterial = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false })
+  const holoMaterial = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: STATION_GLOW.hologramOpacity, blending: THREE.AdditiveBlending, depthWrite: false })
   if (kind === 'weapon') {
     const gunBody = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 0.62), holoMaterial)
     hologram.add(gunBody)
@@ -278,7 +282,7 @@ export function createStationModel(kind: keyof typeof STATION_COLORS, title: str
   }
   const beam = new THREE.Mesh(
     new THREE.CylinderGeometry(0.28, 0.36, 0.5, 16, 1, true),
-    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.12, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: STATION_GLOW.beamOpacity, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }),
   )
   beam.position.y = 1.2
   group.add(beam)
