@@ -166,10 +166,6 @@ export function pickPoolRefill(kinds: readonly EnemyKind[], pooled: Partial<Reco
   return best
 }
 
-export function getPrewarmCount(kind: EnemyKind): number {
-  return isBoss(kind) ? 1 : 2
-}
-
 /** Avviso mostrato la prima volta che un tipo di zombie compare in una run: come affrontarlo. */
 export const ENEMY_INTEL: Record<EnemyKind, string> = {
   walker: 'Lento ma numeroso: mira alla testa.',
