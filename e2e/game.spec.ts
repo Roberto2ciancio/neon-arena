@@ -1576,6 +1576,53 @@ test('Metro 7: si scende a piedi nel mezzanino sotterraneo e si risale', async (
   expect(errors).toEqual([])
 })
 
+test('Ospedale San Ruggero: si scende nell’obitorio dalla scala ovest, il cancello est chiuso blocca', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.addInitScript(() => {
+    window.localStorage.setItem('neon-arena:graphics:v1', 'low')
+    window.localStorage.setItem('neon-arena:tutorial:v1', JSON.stringify({ seen: [], enabled: false }))
+  })
+  await page.goto('/')
+  await page.locator('[data-map="ospedale-sr"]').click()
+  await page.getByRole('button', { name: 'INIZIA RUN' }).click()
+  await expect(page.locator('#app')).toHaveAttribute('data-state', 'playing')
+  await expect(page.locator('#map-name')).toHaveText('OSPEDALE SAN RUGGERO')
+  type Debug = { game: { clearEntities: () => void; debugPlace: (x: number, y: number, z: number, yaw: number, pitch: number) => void; controller: { body: { position: { x: number; y: number; z: number } } } } }
+  const feetY = () => page.evaluate(() => (window as unknown as { __neonArena: Debug }).__neonArena.game.controller.body.position.y)
+  // In cima alla scala ovest dell'obitorio, rivolti a sud (verso cui si scende).
+  await page.evaluate(() => {
+    const game = (window as unknown as { __neonArena: Debug }).__neonArena.game
+    game.clearEntities()
+    game.debugPlace(-9, 0, -1.5, Math.PI, 0)
+  })
+  await page.keyboard.down('KeyW')
+  try {
+    await expect.poll(feetY, { timeout: 15000 }).toBeLessThan(-4)
+  } finally {
+    await page.keyboard.up('KeyW')
+  }
+  await page.waitForTimeout(500)
+  expect(await feetY()).toBeCloseTo(-4.2, 1)
+  // Davanti alla scala est, rivolti a ovest: il cancello chiuso non lascia scendere.
+  await page.evaluate(() => (window as unknown as { __neonArena: Debug }).__neonArena.game.debugPlace(15, 0, 6, Math.PI / 2, 0))
+  await page.keyboard.down('KeyW')
+  try {
+    await page.waitForTimeout(2500)
+  } finally {
+    await page.keyboard.up('KeyW')
+  }
+  expect(await feetY()).toBeGreaterThan(-0.3)
+  // Si è mosso verso ovest e si è fermato contro il cancello (x 12,85), prima della scala.
+  const bodyX = await page.evaluate(() => (window as unknown as { __neonArena: Debug }).__neonArena.game.controller.body.position.x)
+  expect(bodyX).toBeLessThan(14)
+  expect(bodyX).toBeGreaterThan(12.85)
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'TERMINA RUN' }).click()
+  await expect(page.locator('#app')).toHaveAttribute('data-state', 'menu')
+  expect(errors).toEqual([])
+})
+
 test.describe('risoluzione dinamica', () => {
   test.use({ deviceScaleFactor: 2 })
 
