@@ -4657,8 +4657,6 @@ export class Game implements TouchTarget {
     this.camera.lookAt(0, 2, 0)
   }
 
-  private menuRenderTime = 0
-
   private readonly animate = (time: number): void => {
     const frameDuration = Math.max(0, (time - this.lastTime) / 1000)
     let delta = Math.min(frameDuration, 0.05)
@@ -4669,10 +4667,6 @@ export class Game implements TouchTarget {
     }
     this.lastTime = time
     if (this.renderer.domElement.classList.contains('hidden')) {
-      this.animationId = requestAnimationFrame(this.animate)
-      return
-    }
-    if (this.state === 'menu' && time - this.menuRenderTime < 1000 / 15) {
       this.animationId = requestAnimationFrame(this.animate)
       return
     }
@@ -4700,7 +4694,6 @@ export class Game implements TouchTarget {
       this.shadowTimer = SHADOW_REFRESH_SECONDS
     }
     if (document.hasFocus()) this.pipeline.render()
-    if (this.state === 'menu') this.menuRenderTime = performance.now() + 200
     this.animationId = requestAnimationFrame(this.animate)
   }
 
