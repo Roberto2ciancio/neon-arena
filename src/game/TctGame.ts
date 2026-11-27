@@ -22,6 +22,7 @@ import type { GraphicsQuality } from './graphics'
 import { FrameStats } from './frameStats'
 import type { FrameSummary } from './frameStats'
 import { DynamicResolution } from './dynamicResolution'
+import { markSolidsChanged } from './solidGrid'
 import { raycastObstacles } from './collision'
 import type { CollisionObstacle } from './collision'
 import { getGroundHeight, resolveBodyCollisions } from './world'
@@ -469,10 +470,14 @@ export class TctGame implements TouchTarget {
       },
       addSolid: (solid) => {
         this.obstacles.push(solid)
+        markSolidsChanged(this.obstacles)
       },
       removeSolid: (solid) => {
         const index = this.obstacles.indexOf(solid)
-        if (index >= 0) this.obstacles.splice(index, 1)
+        if (index >= 0) {
+          this.obstacles.splice(index, 1)
+          markSolidsChanged(this.obstacles)
+        }
       },
       playAt: (sound, position) => this.audio.playAt(sound, position, this.player, this.yaw),
       shake: (amount) => {

@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { raycastObstacles } from './collision'
 import type { CollisionObstacle } from './collision'
+import { querySolids } from './solidGrid'
 
 /** Dislivello massimo superabile camminando (gradini, cordoli). */
 export const STEP_HEIGHT = 0.45
@@ -70,7 +71,7 @@ function overlapsFootprint(box: THREE.Box3, x: number, z: number, radius: number
 export function getGroundHeight(x: number, z: number, feetY: number, radius: number, solids: readonly CollisionObstacle[]): number {
   const footprint = radius * 0.55
   let ground = getTerrainHeight(x, z, solids)
-  for (const { box } of solids) {
+  for (const { box } of querySolids(solids, x - footprint, z - footprint, x + footprint, z + footprint)) {
     if (box.max.y > feetY + STEP_HEIGHT || box.max.y <= ground) continue
     if (overlapsFootprint(box, x, z, footprint)) ground = box.max.y
   }
@@ -81,15 +82,32 @@ export function getGroundHeight(x: number, z: number, feetY: number, radius: num
 export function getCeilingHeight(x: number, z: number, feetY: number, radius: number, solids: readonly CollisionObstacle[]): number {
   const footprint = radius * 0.55
   let ceiling = Number.POSITIVE_INFINITY
-  for (const { box } of solids) {
+  for (const { box } of querySolids(solids, x - footprint, z - footprint, x + footprint, z + footprint)) {
     if (box.min.y <= feetY + STEP_HEIGHT || box.min.y >= ceiling) continue
     if (overlapsFootprint(box, x, z, footprint)) ceiling = box.min.y
   }
   return ceiling
 }
 
+/** Oltre questo spostamento dal punto di partenza i candidati della griglia non bastano più. */
+const QUERY_MARGIN = 3
+
 /** Collisione orizzontale contro i solidi che intersecano il volume verticale del corpo. */
 export function resolveBodyCollisions(position: THREE.Vector3, radius: number, height: number, solids: readonly CollisionObstacle[]): THREE.Vector3 {
+  const startX = position.x
+  const startZ = position.z
+  const reach = radius + QUERY_MARGIN
+  const candidates = querySolids(solids, startX - reach, startZ - reach, startX + reach, startZ + reach)
+  if (candidates !== solids && pushOutOfBoxes(position, radius, height, candidates, startX, startZ)) return position
+  // Spinto lontano (corpo dentro un solido grande): si rifà tutto sull'intera lista.
+  position.x = startX
+  position.z = startZ
+  pushOutOfBoxes(position, radius, height, solids, startX, startZ, Number.POSITIVE_INFINITY)
+  return position
+}
+
+/** Restituisce false se il corpo si è allontanato dal punto di partenza più di `limit`. */
+function pushOutOfBoxes(position: THREE.Vector3, radius: number, height: number, solids: readonly CollisionObstacle[], startX: number, startZ: number, limit = QUERY_MARGIN): boolean {
   const bottom = position.y + STEP_HEIGHT
   const top = position.y + height
   for (let pass = 0; pass < 2; pass += 1) {
@@ -104,21 +122,22 @@ export function resolveBodyCollisions(position: THREE.Vector3, radius: number, h
         const distance = Math.sqrt(distanceSquared)
         position.x += (dx / distance) * (radius - distance)
         position.z += (dz / distance) * (radius - distance)
-        continue
+      } else {
+        const inside = position.x >= box.min.x && position.x <= box.max.x && position.z >= box.min.z && position.z <= box.max.z
+        if (!inside) continue
+        const sides = [
+          { distance: position.x - box.min.x, axis: 'x' as const, value: box.min.x - radius },
+          { distance: box.max.x - position.x, axis: 'x' as const, value: box.max.x + radius },
+          { distance: position.z - box.min.z, axis: 'z' as const, value: box.min.z - radius },
+          { distance: box.max.z - position.z, axis: 'z' as const, value: box.max.z + radius },
+        ]
+        const nearest = sides.reduce((a, b) => (a.distance < b.distance ? a : b))
+        position[nearest.axis] = nearest.value
       }
-      const inside = position.x >= box.min.x && position.x <= box.max.x && position.z >= box.min.z && position.z <= box.max.z
-      if (!inside) continue
-      const sides = [
-        { distance: position.x - box.min.x, axis: 'x' as const, value: box.min.x - radius },
-        { distance: box.max.x - position.x, axis: 'x' as const, value: box.max.x + radius },
-        { distance: position.z - box.min.z, axis: 'z' as const, value: box.min.z - radius },
-        { distance: box.max.z - position.z, axis: 'z' as const, value: box.max.z + radius },
-      ]
-      const nearest = sides.reduce((a, b) => (a.distance < b.distance ? a : b))
-      position[nearest.axis] = nearest.value
+      if (Math.abs(position.x - startX) > limit || Math.abs(position.z - startZ) > limit) return false
     }
   }
-  return position
+  return true
 }
 
 /**
@@ -143,7 +162,7 @@ export function findMantleLedge(position: THREE.Vector3, direction: THREE.Vector
   const ledge = getGroundHeight(x, z, groundY + MANTLE_MAX_HEIGHT - STEP_HEIGHT, radius, solids)
   if (ledge <= groundY + STEP_HEIGHT) return null
   // Sopra il bordo deve entrare un corpo accovacciato.
-  for (const { box } of solids) {
+  for (const { box } of querySolids(solids, x - radius, z - radius, x + radius, z + radius)) {
     if (box.max.y <= ledge + 0.05 || box.min.y >= ledge + CROUCH_HEIGHT) continue
     if (overlapsFootprint(box, x, z, radius)) return null
   }

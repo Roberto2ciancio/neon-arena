@@ -66,6 +66,7 @@ import type { GraphicsQuality } from './graphics'
 import { FrameStats } from './frameStats'
 import type { FrameSummary } from './frameStats'
 import { DynamicResolution } from './dynamicResolution'
+import { markSolidsChanged } from './solidGrid'
 import { raycastObstacles } from './collision'
 import type { CollisionObstacle } from './collision'
 import { createNavigation } from './mapGeometry'
@@ -735,10 +736,14 @@ export class Game implements TouchTarget {
       },
       addSolid: (solid) => {
         this.obstacles.push(solid)
+        markSolidsChanged(this.obstacles)
       },
       removeSolid: (solid) => {
         const index = this.obstacles.indexOf(solid)
-        if (index >= 0) this.obstacles.splice(index, 1)
+        if (index >= 0) {
+          this.obstacles.splice(index, 1)
+          markSolidsChanged(this.obstacles)
+        }
       },
       playAt: (sound, position) => this.audio.playAt(sound, position, this.player, this.yaw),
       shake: (amount) => {
@@ -926,7 +931,10 @@ export class Game implements TouchTarget {
       door.breachHealth = getDoorHealth(1)
       door.breachWarned = false
       door.group.position.y = 0
-      if (!this.obstacles.includes(door.obstacle)) this.obstacles.push(door.obstacle)
+      if (!this.obstacles.includes(door.obstacle)) {
+        this.obstacles.push(door.obstacle)
+        markSolidsChanged(this.obstacles)
+      }
     }
     this.keys.clear()
     this.controller.reset(this.map.playerSpawn.x, 0, this.map.playerSpawn.z)
@@ -2151,7 +2159,10 @@ export class Game implements TouchTarget {
     if (door.open) return
     door.open = true
     const obstacleIndex = this.obstacles.indexOf(door.obstacle)
-    if (obstacleIndex >= 0) this.obstacles.splice(obstacleIndex, 1)
+    if (obstacleIndex >= 0) {
+      this.obstacles.splice(obstacleIndex, 1)
+      markSolidsChanged(this.obstacles)
+    }
     this.spawnBurst(door.group.position.clone().setY(1), 0xffb657, 16)
     this.effects.pulse(door.group.position, 0xffb657, 2.4)
   }
@@ -3443,7 +3454,10 @@ export class Game implements TouchTarget {
     entry.mesh.instanceMatrix.needsUpdate = true
     const index = this.obstacles.findIndex((obstacle) => obstacle.id === id)
     const obstacle = index >= 0 ? this.obstacles[index] : undefined
-    if (index >= 0) this.obstacles.splice(index, 1)
+    if (index >= 0) {
+      this.obstacles.splice(index, 1)
+      markSolidsChanged(this.obstacles)
+    }
     // L'ostacolo rimosso si conserva per rimetterlo a inizio run.
     this.destroyedCovers.set(id, obstacle ?? null)
     if (obstacle) {
@@ -3464,7 +3478,10 @@ export class Game implements TouchTarget {
       if (!entry) continue
       entry.mesh.setMatrixAt(entry.index, entry.matrix)
       entry.mesh.instanceMatrix.needsUpdate = true
-      if (solid && !this.obstacles.includes(solid)) this.obstacles.push(solid)
+      if (solid && !this.obstacles.includes(solid)) {
+        this.obstacles.push(solid)
+        markSolidsChanged(this.obstacles)
+      }
     }
     this.destroyedCovers.clear()
     this.coverHealth.clear()
@@ -3574,7 +3591,10 @@ export class Game implements TouchTarget {
     door.locked = locked
     if (locked) {
       door.open = false
-      if (!this.obstacles.includes(door.obstacle)) this.obstacles.push(door.obstacle)
+      if (!this.obstacles.includes(door.obstacle)) {
+        this.obstacles.push(door.obstacle)
+        markSolidsChanged(this.obstacles)
+      }
       this.events.onNotice?.('PORTA BLOCCATA', 'Una porta si è richiusa: si riaprirà a fine ondata.', 0xffb657)
     } else {
       this.openDoor(door)
