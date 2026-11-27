@@ -6,6 +6,8 @@ import * as THREE from 'three'
 import './style.css'
 import { GameAudio } from './game/audio'
 import { getLowHealthWarning } from './game/healing'
+import { getHealthEdge, HudPresence, resolveCenterOverlap } from './game/hudPresence'
+import type { HudGroup } from './game/hudPresence'
 import { Game } from './game/Game'
 import { loadRealisticEnemyAsset } from './game/realisticEnemies'
 import { loadPhotographicMaterials } from './game/textureAssets'
@@ -214,6 +216,7 @@ byId<HTMLInputElement>('callsign').value = identity.callsign
 applyAccessibility()
 byId<HTMLInputElement>('reduced-motion').checked = accessibility.reducedMotion
 byId<HTMLInputElement>('high-contrast').checked = accessibility.highContrast
+byId<HTMLInputElement>('full-hud').checked = accessibility.fullHud
 byId<HTMLInputElement>('mouse-sensitivity').value = String(accessibility.sensitivity)
 byId<HTMLOutputElement>('sensitivity-value').textContent = `${accessibility.sensitivity.toFixed(1).replace('.', ',')}×`
 byId<HTMLInputElement>('ads-sensitivity').value = String(accessibility.adsSensitivity)
@@ -245,6 +248,7 @@ function updateState(state: GameState): void {
   if (state === 'menu' || (state === 'playing' && currentState === 'menu')) {
     // Partita nuova o finita: suggerimento a metà e stato di lettura ripartono puliti.
     tutorial.reset()
+    hudPresence.reset()
     tutorialLastAmmo = null
     tutorialUpgradeOpen = false
     byId('tutorial-hint').classList.add('hidden')
@@ -287,6 +291,41 @@ function updateState(state: GameState): void {
 }
 
 const hudElements = new Map<string, HTMLElement>()
+const hudPresence = new HudPresence()
+/** Gruppi dell'HUD minimale: compaiono quando servono (vedi hudPresence.ts). */
+const presenceElements = [...document.querySelectorAll<HTMLElement>('[data-presence]')]
+const CENTER_IDS = ['downed-banner', 'respawn-banner', 'wave-banner', 'power-banner', 'execution-prompt', 'door-prompt'] as const
+// FPS e draw call solo su richiesta (?fps) o durante il benchmark.
+document.body.classList.toggle('show-fps', new URLSearchParams(location.search).has('fps') || new URLSearchParams(location.search).has('bench'))
+
+function applyHudPresence(data: HudData): void {
+  const state = hudPresence.update({
+    now: performance.now() / 1000,
+    health: Math.ceil(data.health),
+    maxHealth: data.maxHealth,
+    level: data.level,
+    xp: data.xp,
+    score: data.score,
+    shards: data.shards,
+    kills: data.kills,
+    ammo: data.ammo,
+    magazineSize: data.magazineSize,
+    reloading: data.reloading,
+    weaponName: data.weaponName,
+    melee: data.melee,
+    equipmentCooldowns: data.equipment.map((entry) => Math.ceil(entry.cooldown)),
+    interactionCost: data.interaction?.cost ?? null,
+    waveBreak: data.waveBreak,
+    alwaysOn: accessibility.fullHud,
+  })
+  // Nel TCT il punteggio delle squadre resta sempre a schermo.
+  if (data.tct) state.score = true
+  for (const element of presenceElements) element.classList.toggle('faded', !state[element.dataset.presence as HudGroup])
+  hudEl('health-edge').style.opacity = currentState === 'playing' ? getHealthEdge(data.health, data.maxHealth).toFixed(2) : '0'
+  const visible = CENTER_IDS.filter((id) => !hudEl(id).classList.contains('hidden'))
+  const suppressed = resolveCenterOverlap(visible)
+  for (const id of CENTER_IDS) hudEl(id).classList.toggle('suppressed', suppressed.has(id))
+}
 
 /** Elemento dell'HUD in cache: l'HUD si aggiorna 20 volte al secondo. */
 function hudEl<T extends HTMLElement = HTMLElement>(id: string): T {
@@ -527,6 +566,7 @@ function updateHud(data: HudData): void {
   renderWaveEvent(data.waveEvent)
   renderCombo(data.combo)
   hudEl('execution-prompt').classList.toggle('hidden', !data.execution || currentState !== 'playing')
+  applyHudPresence(data)
   touchControls.update(data)
 }
 
@@ -1788,6 +1828,7 @@ byId<HTMLInputElement>('damage-numbers').checked = accessibility.damageNumbers
 byId<HTMLInputElement>('damage-numbers').addEventListener('change', (event) => updateAccessibility({ damageNumbers: (event.target as HTMLInputElement).checked }))
 byId<HTMLInputElement>('reduced-motion').addEventListener('change', (event) => updateAccessibility({ reducedMotion: (event.target as HTMLInputElement).checked }))
 byId<HTMLInputElement>('high-contrast').addEventListener('change', (event) => updateAccessibility({ highContrast: (event.target as HTMLInputElement).checked }))
+byId<HTMLInputElement>('full-hud').addEventListener('change', (event) => updateAccessibility({ fullHud: (event.target as HTMLInputElement).checked }))
 byId<HTMLInputElement>('mouse-sensitivity').addEventListener('input', (event) => {
   const input = event.target as HTMLInputElement
   const sensitivity = Number(input.value)

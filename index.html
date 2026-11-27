@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#070810" />
+    <meta name="theme-color" content="#080707" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="description" content="Neon Arena: sopravvivi, evolviti, supera i tuoi limiti. Un arena shooter roguelike nel browser." />
@@ -28,8 +28,8 @@
       </header>
 
       <section id="hud" class="hud hidden" aria-label="Informazioni partita">
-        <div class="hud-left">
-          <div class="health-row">
+        <div class="hud-left" data-presence="vitals">
+          <div class="hud-row">
             <span class="hud-label">INTEGRITÀ</span>
             <span id="health-text">100 / 100</span>
           </div>
@@ -41,20 +41,28 @@
           <span id="performance-stats" class="performance-stats">-- FPS · -- DC</span>
         </div>
         <div class="hud-center">
-          <span id="score-label" class="hud-label">PUNTEGGIO</span>
-          <strong id="score-text">000000</strong>
-          <span id="wave-text" class="wave-pill">ONDATA 01</span>
+          <div id="objective-hud" class="objective-hud hidden" aria-live="polite">
+            <strong id="objective-title">OBIETTIVO</strong>
+            <span id="objective-detail"></span>
+            <div class="objective-track"><i id="objective-fill"></i></div>
+          </div>
+          <div id="boss-bar" class="boss-bar hidden" aria-live="polite">
+            <span><strong id="boss-name">BRUTO</strong><small id="boss-phase">FASE 1</small></span>
+            <div class="boss-track"><i id="boss-fill"></i><b style="left: 33.3%"></b><b style="left: 66.6%"></b></div>
+          </div>
           <span id="event-pill" class="event-pill hidden" aria-live="polite"></span>
           <div id="power-ups" class="power-ups" aria-live="polite"></div>
-          <span id="map-name" class="map-name">STAZIONE 13</span>
+          <span id="map-name" class="map-name" data-presence="mapName">STAZIONE 13</span>
         </div>
-        <div class="hud-right">
+        <div class="hud-right" data-presence="score">
+          <div><span id="score-label" class="hud-label">PUNTEGGIO</span><strong id="score-text">000000</strong></div>
           <div><span class="hud-label">CREDITI ⬢</span><strong id="shards-text">0</strong></div>
           <div><span class="hud-label">ELIMINAZIONI</span><strong id="kills-text">0</strong></div>
         </div>
+        <div class="round-hud"><span id="wave-text" class="wave-pill">ONDATA 01</span></div>
       </section>
 
-      <div id="combat-footer" class="combat-footer hidden">
+      <div id="combat-footer" class="combat-footer hidden" data-presence="footer">
         <div class="controls-hint"><kbd data-key-label="forward,left,back,right">WASD</kbd> MOVIMENTO <span>·</span> <kbd>MOUSE</kbd> VISUALE <span>·</span> <kbd>CLICK</kbd> FUOCO <span>·</span> <kbd data-key-label="reload">R</kbd> RICARICA</div>
         <div class="sprint-status"><kbd data-key-label="sprint">SHIFT</kbd><span>SCATTO</span><kbd data-key-label="jump">SPAZIO</kbd><span>SALTO</span></div>
         <button id="pause-button" class="icon-button" type="button">ESC // PAUSA</button>
@@ -64,16 +72,7 @@
         <canvas id="minimap" width="180" height="180" aria-label="Minimappa tattica"></canvas>
         <div id="ally-markers" class="ally-markers" aria-hidden="true"></div>
       </div>
-      <div id="objective-hud" class="objective-hud hidden" aria-live="polite">
-        <strong id="objective-title">OBIETTIVO</strong>
-        <span id="objective-detail"></span>
-        <div class="objective-track"><i id="objective-fill"></i></div>
-      </div>
-      <div id="boss-bar" class="boss-bar hidden" aria-live="polite">
-        <span><strong id="boss-name">BRUTO</strong><small id="boss-phase">FASE 1</small></span>
-        <div class="boss-track"><i id="boss-fill"></i><b style="left: 33.3%"></b><b style="left: 66.6%"></b></div>
-      </div>
-      <div id="equipment-hud" class="equipment-hud hidden" aria-label="Equipaggiamenti">
+      <div id="equipment-hud" class="equipment-hud hidden" aria-label="Equipaggiamenti" data-presence="equipment">
         <div><kbd data-key-label="lethal">G</kbd><span id="lethal-name">GRANATA</span><strong id="grenade-status">PRONTA</strong></div>
         <div><kbd data-key-label="tactical">Q</kbd><span id="tactical-name">FLASHBANG</span><strong id="tactical-status">PRONTA</strong></div>
         <div><kbd data-key-label="gadget">T</kbd><span id="gadget-name">TORRETTA</span><strong id="turret-status">PRONTA</strong></div>
@@ -83,7 +82,7 @@
         <header><strong id="upgrade-title">LIVELLO SU</strong><span id="upgrade-pending"></span></header>
         <div id="upgrade-choices" class="upgrade-choices"></div>
       </aside>
-      <div id="weapon-hud" class="weapon-hud hidden">
+      <div id="weapon-hud" class="weapon-hud hidden" data-presence="ammo">
         <span id="weapon-name" class="hud-label">AR-07 // AUTOMATICO</span>
         <div><strong id="ammo-text">30</strong><span>/ <span id="reserve-text">∞</span></span></div>
         <small id="reload-text">CARICATORE PRONTO</small>
@@ -106,11 +105,12 @@
       <div id="damage-numbers-layer" class="damage-numbers-layer" aria-hidden="true"></div>
       <div id="respawn-banner" class="respawn-banner hidden">RIENTRO IN COMBATTIMENTO</div>
 
+      <div id="health-edge" class="health-edge" aria-hidden="true"></div>
       <div id="low-health" class="low-health" aria-hidden="true"></div>
       <div id="acid-overlay" class="acid-overlay" aria-hidden="true"></div>
       <div id="downed-banner" class="downed-banner hidden" role="status"><strong id="downed-title">SEI A TERRA</strong><span id="downed-text"></span></div>
       <ul id="coop-team" class="coop-team hidden" aria-label="Squadra"></ul>
-      <div id="low-health-text" class="low-health-text hidden" role="status">INTEGRITÀ CRITICA // CERCA UN KIT MEDICO</div>
+      <div id="low-health-text" class="low-health-text sr-only hidden" role="status">INTEGRITÀ CRITICA // CERCA UN KIT MEDICO</div>
       <div id="power-banner" class="power-banner hidden" aria-live="assertive"><strong id="power-banner-title">BONUS</strong><span id="power-banner-text"></span></div>
       <div id="quality-notice" class="quality-notice hidden" role="status"></div>
       <pre id="bench-result" class="bench-result hidden" role="status"></pre>
@@ -353,6 +353,7 @@
             <div class="accessibility-card">
               <label><input id="reduced-motion" type="checkbox" /> RIDUCI MOVIMENTO</label>
               <label><input id="high-contrast" type="checkbox" /> CONTRASTO ELEVATO</label>
+              <label><input id="full-hud" type="checkbox" /> HUD SEMPRE VISIBILE</label>
               <label><input id="tutorial-enabled" type="checkbox" checked /> SUGGERIMENTI DEL TUTORIAL</label>
               <button id="tutorial-restart" class="link-button" type="button">RIVEDI IL TUTORIAL DALL'INIZIO</button>
               <label for="mouse-sensitivity">SENSIBILITÀ MOUSE <output id="sensitivity-value">1,0×</output></label>

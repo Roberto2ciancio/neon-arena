@@ -12,10 +12,12 @@ export interface AccessibilitySettings {
   gore: GoreLevel
   /** Numeri di danno sopra gli zombie colpiti. */
   damageNumbers: boolean
+  /** HUD sempre visibile: niente dissolvenze dell'HUD minimale. */
+  fullHud: boolean
 }
 
 export const ACCESSIBILITY_STORAGE_KEY = 'neon-arena:accessibility:v1'
-export const DEFAULT_ACCESSIBILITY: AccessibilitySettings = { reducedMotion: false, highContrast: false, sensitivity: 1, adsSensitivity: 1, gore: 'full', damageNumbers: false }
+export const DEFAULT_ACCESSIBILITY: AccessibilitySettings = { reducedMotion: false, highContrast: false, sensitivity: 1, adsSensitivity: 1, gore: 'full', damageNumbers: false, fullHud: false }
 
 export function normalizeAccessibility(value: unknown): AccessibilitySettings {
   if (typeof value !== 'object' || value === null) return { ...DEFAULT_ACCESSIBILITY }
@@ -31,6 +33,7 @@ export function normalizeAccessibility(value: unknown): AccessibilitySettings {
       : 1,
     gore: normalizeGore(settings.gore),
     damageNumbers: settings.damageNumbers === true,
+    fullHud: settings.fullHud === true,
   }
 }
 
