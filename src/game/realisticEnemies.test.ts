@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
-import { getAnimationStep, selectRealisticClip, updateRealisticEnemyMixer } from './realisticEnemies'
+import { getAnimationStep, hideProceduralDetails, selectRealisticClip, updateRealisticEnemyMixer } from './realisticEnemies'
 import type { EnemyModel } from './models'
 
 describe('animazioni dello zombie realistico', () => {
@@ -37,5 +37,22 @@ describe('animazioni a frequenza ridotta con la distanza', () => {
     updates.length = 0
     for (let frame = 0; frame < 3; frame += 1) updateRealisticEnemyMixer(model, 0.016, 1)
     expect(updates).toHaveLength(3)
+  })
+})
+
+describe('modello realistico senza resti del modello a primitive', () => {
+  it('nasconde i dettagli attaccati alle parti nascoste (occhi, ferite, denti) ma non il punto debole', () => {
+    const part = () => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial())
+      mesh.add(new THREE.Mesh(new THREE.SphereGeometry(), new THREE.MeshStandardMaterial()))
+      return mesh
+    }
+    const model = { group: new THREE.Group(), body: part(), head: part(), leftArm: part(), rightArm: part(), leftLeg: part(), rightLeg: part(), weakPoint: new THREE.Mesh(), details: [], height: 1.8 } as unknown as EnemyModel
+    hideProceduralDetails(model)
+    for (const key of ['body', 'head', 'leftArm', 'rightArm', 'leftLeg', 'rightLeg'] as const) {
+      expect(model[key].visible).toBe(true)
+      expect(model[key].children.every((child) => !child.visible)).toBe(true)
+    }
+    expect(model.weakPoint.visible).toBe(true)
   })
 })

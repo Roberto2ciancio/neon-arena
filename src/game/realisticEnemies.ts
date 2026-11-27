@@ -42,6 +42,18 @@ export async function loadRealisticEnemyAsset(): Promise<void> {
   asset = await new GLTFLoader().loadAsync('/assets/zombie/scene.gltf')
 }
 
+/**
+ * Occhi, ferite, denti e artigli del modello a primitive restano figli delle parti nascoste:
+ * non seguono lo scheletro animato e costano una chiamata di disegno ciascuno, quindi si spengono.
+ */
+export function hideProceduralDetails(model: EnemyModel): void {
+  for (const part of [model.body, model.head, model.leftArm, model.rightArm, model.leftLeg, model.rightLeg]) {
+    part.traverse((object) => {
+      if (object !== part) object.visible = false
+    })
+  }
+}
+
 export function enhanceEnemyModel(model: EnemyModel, kind: EnemyKind, color: number): EnemyModel {
   if (!asset) return model
   const group = model.group
@@ -49,6 +61,7 @@ export function enhanceEnemyModel(model: EnemyModel, kind: EnemyKind, color: num
     const materials = Array.isArray(part.material) ? part.material : [part.material]
     for (const material of materials) material.visible = false
   }
+  hideProceduralDetails(model)
   model.details.length = 0
   if (model.weakPoint.visible) {
     const weakScale = kind === 'brute' || kind === 'tyrant' || kind === 'bloater' || kind === 'spitter' || kind === 'screamer' ? 0.46 : 0.64
