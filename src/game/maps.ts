@@ -651,4 +651,131 @@ export const METRO_07: MapDefinition = {
   ],
 }
 
-export const MAPS = [STATION_13, DEPOT_06, DISTRICT_ZERO, PORT_09, LAB_21, METRO_07] as const
+// ---------------------------------------------------------------------------
+// Ospedale San Ruggero (tappa 4): campus di padiglioni attorno al cortile della quarantena,
+// obitorio sotto il cortile. Recinzione con cancello davanti alle corsie: i due passaggi laterali
+// fra i padiglioni fanno da strettoie e chiudono l'anello attorno al cortile.
+// ---------------------------------------------------------------------------
+
+const HOSPITAL_BUILDINGS: BuildingDefinition[] = [
+  { id: 'corsie', name: 'PADIGLIONE CORSIE', kind: 'building', x: 0, z: -25, width: 24, depth: 12, floors: 3, doors: ['south', 'west'], style: 'concrete' },
+  { id: 'pronto-soccorso', name: 'PRONTO SOCCORSO', kind: 'building', x: -25, z: -8, width: 12, depth: 14, floors: 1, doors: ['east', 'north'], style: 'glass' },
+  { id: 'radiologia', name: 'RADIOLOGIA', kind: 'building', x: 25, z: -9, width: 12, depth: 10, floors: 2, doors: ['west', 'south'], style: 'concrete' },
+  { id: 'cappella', name: 'CAPPELLA', kind: 'building', x: -26, z: 22, width: 9, depth: 10, floors: 1, doors: ['north'], style: 'brick' },
+  { id: 'farmacia', name: 'FARMACIA', kind: 'building', x: 25, z: 23, width: 10, depth: 9, floors: 1, doors: ['north'], style: 'brick' },
+  { id: 'tettoia', kind: 'tower', x: -8, z: 24, width: 10, depth: 8, floors: 1, doors: [], style: 'industrial' },
+]
+
+/** Obitorio sotto il cortile: scale da nord-ovest e da sud, scala est chiusa da un cancello. */
+const HOSPITAL_MORGUE: UndergroundDefinition = {
+  id: 'obitorio',
+  name: 'OBITORIO',
+  minX: -13,
+  maxX: 13,
+  minZ: 0,
+  maxZ: 12,
+  depth: 4.2,
+  entrances: [
+    { x: -9, z: 0.6, direction: 'south' },
+    { x: 8, z: 11.4, direction: 'north' },
+    { x: 12.4, z: 6, direction: 'west' },
+  ],
+  props: [
+    { x: -2, z: 3, width: 2.2, depth: 0.9, height: 0.95 },
+    { x: 2, z: 3, width: 2.2, depth: 0.9, height: 0.95 },
+    { x: -3, z: 9.5, width: 4, depth: 0.9, height: 1.8 },
+  ],
+}
+
+const prop = (kind: MapPropDefinition['kind'], x: number, z: number, rotation = 0, y = 0): MapPropDefinition => ({ kind, x, y, z, rotation })
+
+export const OSPEDALE_SR: MapDefinition = {
+  id: 'ospedale-sr',
+  name: 'Ospedale San Ruggero',
+  // Neon dei corridoi spenti, luce fredda d'emergenza, pioggerella.
+  theme: {
+    background: 0x070a0b, fog: 0x18201f, fogDensity: 0.013, skyTop: 0x050707, skyHorizon: 0x1c2a2a, skyGlow: 0x6fa39a,
+    hemisphereSky: 0xb8d0cc, hemisphereGround: 0x101413, keyLight: 0xd8e8ff, keyIntensity: 2.8, rimLight: 0x8fd0c4, rimIntensity: 0.9,
+    ground: ['#26292a', '#3a3e3f'], weather: 'drizzle', particles: 0xa8c4c0,
+  },
+  arenaLimit: 38,
+  playerSpawn: { x: 0, z: 31 },
+  enemySpawnRadius: 37,
+  extraction: { x: 29, z: -28 },
+  generator: { x: -28, z: -26 },
+  buildings: HOSPITAL_BUILDINGS,
+  underground: [HOSPITAL_MORGUE],
+  obstacles: [
+    // Recinzione della quarantena davanti alle corsie, con cancello al centro.
+    { id: 'fence-west', x: -7.75, z: -15, width: 12.5, height: 2.6, depth: 0.4, style: 'wall' },
+    { id: 'fence-east', x: 7.75, z: -15, width: 12.5, height: 2.6, depth: 0.4, style: 'wall' },
+    // Posto di quarantena militare nel cortile.
+    { id: 'tent-west', x: -7, z: -9, width: 6, height: 2.6, depth: 4, style: 'tent' },
+    { id: 'tent-east', x: 7, z: -9, width: 6, height: 2.6, depth: 4, style: 'tent' },
+    { id: 'sandbags-front', x: 0, z: -3, width: 5, height: 1, depth: 0.7, style: 'sandbags' },
+    { id: 'sandbags-west', x: -12, z: -6, width: 0.7, height: 1, depth: 4, style: 'sandbags' },
+    { id: 'sandbags-east', x: 12, z: -6, width: 0.7, height: 1, depth: 4, style: 'sandbags' },
+    // Viale d'ingresso: barriere stradali e ambulanze abbandonate.
+    { id: 'barrier-gate-west', x: -8, z: 34, width: 4, height: 1, depth: 0.6, style: 'cover' },
+    { id: 'barrier-gate-east', x: 8, z: 34, width: 4, height: 1, depth: 0.6, style: 'cover' },
+    { id: 'ambulance-west', x: -16, z: 12, width: 2.4, height: 2.6, depth: 5.5, style: 'car' },
+    { id: 'ambulance-east', x: 16, z: 15, width: 5.5, height: 2.6, depth: 2.4, style: 'car' },
+    { id: 'barrier-courtyard-west', x: -16, z: 2, width: 0.6, height: 1, depth: 4, style: 'cover' },
+    { id: 'barrier-courtyard-east', x: 17, z: 3, width: 0.6, height: 1, depth: 4, style: 'cover' },
+    // Muri del giardino: vicoli fra farmacia, cappella e viale.
+    { id: 'garden-wall', x: 14, z: 27, width: 0.4, height: 2.4, depth: 9, style: 'wall' },
+    { id: 'chapel-wall', x: -18, z: 31, width: 6, height: 2.4, depth: 0.4, style: 'wall' },
+    // Container dei rifornimenti medici dietro la radiologia, furgone mortuario.
+    { id: 'supply-container', x: 34, z: 3, width: 2.6, height: 2.6, depth: 6, style: 'container' },
+    { id: 'morgue-truck', x: -33, z: 8, width: 2.6, height: 2.8, depth: 6.5, style: 'container' },
+    ...crateStack('crates-tents', 2.5, -12.5),
+    ...crateStack('crates-radiology', 18, 2, false),
+    ...barrels('barrels-generator', -22, -22),
+    ...barrels('barrels-pharmacy', 32, 14),
+    ...cornerPillars(36, 7),
+  ],
+  doors: [
+    { id: 'quarantena-gate', x: 0, z: -15, width: 3, height: 2.4, depth: 0.4, cost: 8 },
+    { id: 'obitorio-gate', x: 12.85, z: 6, width: 0.36, depth: 2.6, height: 2.5, cost: 12, underground: { id: 'obitorio', entrance: 2 } },
+    buildingDoor('farmacia-door', HOSPITAL_BUILDINGS[4]!, 'north', 10),
+  ],
+  stations: [
+    weapon('station-entrance', 'smg-9', -4, 0, 27),
+    weapon('station-courtyard', 'sg-6', 3, 0, -6),
+    weapon('station-ps', 'ap-18', -25, 0, -8),
+    weapon('station-chapel', 'r-44', -26, 0, 21),
+    weapon('station-corsie', 'dmr-3', 8, 0, -22),
+    weapon('station-canopy', 'lmg-75', -8, 0, 21),
+    weapon('station-morgue', 'ak-74r', -5, -4.2, 6),
+    weapon('station-heliport', 'vx-45', 22, 0, -20),
+    { ...weapon('station-vault', 'br-3', 25, 0, 24), premium: true },
+    { id: 'station-box', kind: 'box', x: 6, y: -4.2, z: 4, cost: STATION_COSTS.box },
+    { id: 'station-ammo', kind: 'ammo', x: 14, y: 0, z: -2, cost: STATION_COSTS.ammo },
+    { id: 'station-medkit', kind: 'medkit', x: -22, y: 0, z: -4, cost: STATION_COSTS.medkit },
+  ],
+  props: [
+    // Cortile e viale: barelle e sedie a rotelle lasciate durante l'evacuazione.
+    prop('gurney', -3, -7, 0.3), prop('gurney', 5, -4.6, -0.6), prop('wheelchair', -10, 14, 1.2), prop('gurney', 9, 18, 2.4),
+    prop('wheelchair', 4, 22, -0.5), prop('iv-stand', -5, -6), prop('iv-stand', 9.5, -6.5),
+    // Tende della quarantena: brande.
+    prop('bed', -8, -9, 0), prop('bed', 6, -9.5, 0),
+    // Pronto soccorso.
+    prop('gurney', -28, -10, 1.57), prop('gurney', -21, -11, 0.2), prop('iv-stand', -29, -4), prop('wheelchair', -20.5, -1.8, 3),
+    // Corsie: letti in fila al piano terra e al primo piano.
+    prop('bed', -9, -29, 1.57), prop('bed', -6, -29, 1.57), prop('bed', -3, -29, 1.57), prop('bed', 1, -29, 1.57),
+    prop('iv-stand', -7.5, -28.2), prop('iv-stand', -1.5, -28.2),
+    prop('bed', -9, -29, 1.57, 3.2), prop('bed', -5, -29, 1.57, 3.2), prop('gurney', 2, -22, 0, 3.2),
+    // Obitorio.
+    prop('gurney', -8, 9, 0, -4.2), prop('gurney', 3, 9.5, 0.1, -4.2),
+    // Radiologia.
+    prop('bed', 28, -11, 0), prop('wheelchair', 21.5, -6, 1),
+  ],
+  quest: [
+    { id: 'cartella-paziente-zero', x: -28, y: 0, z: -12.5 },
+    { id: 'registro-corsie', x: -6, y: 6.4, z: -27 },
+    { id: 'cella-frigorifera', x: 10, y: -4.2, z: 9 },
+    { id: 'campana-cappella', x: -26, y: 0, z: 25 },
+  ],
+}
+
+export const MAPS = [STATION_13, DEPOT_06, DISTRICT_ZERO, PORT_09, LAB_21, METRO_07, OSPEDALE_SR] as const

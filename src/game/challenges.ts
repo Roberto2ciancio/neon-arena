@@ -48,6 +48,7 @@ export const CHALLENGE_MAPS: readonly { id: string; name: string }[] = [
   { id: 'port-09', name: 'PORTO 09' },
   { id: 'lab-21', name: 'LAB 21' },
   { id: 'metro-07', name: 'METRO 7' },
+  { id: 'ospedale-sr', name: 'OSPEDALE' },
 ]
 
 const CATEGORY_NAMES: Record<WeaponCategory, string> = {
