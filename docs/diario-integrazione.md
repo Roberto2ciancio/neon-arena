@@ -107,3 +107,9 @@ Storico delle attività su Neon Arena, spostato da `CLAUDE.md` il 2026-11-23 per
 - **Ambiente:** emisfero 0,55 → 0,85, luna × 0,35 → × 0,55, luminosità dei colori 0,6 → 0,7. Aggiornate le soglie in `horrorLighting.test.ts` (scelta di direzione dell'utente, non per far passare un test).
 - **Verifiche:** 479 unit verdi (nuovi `lampPosts.test.ts`, `followLights.test.ts`); E2E 36/37: "decisioni della run" è andato in timeout (porta che si riapre a fine ondata) solo nella suite completa, da solo passa 3/3; benchmark medio su Iris Xe (Chrome pulito): tutte le 7 mappe 60 FPS p95 16,8 ms (S13 59,2).
 - **Punti aperti:** le pozze di luce sono dipinte (non illuminano i muri lontani dal giocatore); vicino alle scale del sottosuolo una pozza può sporgere sul vano.
+
+## 2026-11-30 — Profilo di prova su localhost
+
+- Da localhost tutto è sbloccato e al massimo (livello 50, prestigio 10, armi, estetica, potenziamenti, archivio). Chiavi separate (`neon-arena-prova:`) e cloud spento: il salvataggio vero non cambia. `?normale` usa il profilo vero; esclusi `?bench` ed E2E (`VITE_LOCAL_UNLOCK=off`). File: `localTestProfile.ts` e test, `main.ts`, `playwright.config.ts`.
+- **Verifiche:** 483 unit verdi; E2E completa 37/37, compresa "decisioni della run" fallita il 27/11 (causa di quel fallimento non accertata); armeria aperta nel browser, nessuna voce bloccata.
+- **Punti aperti:** co-op e TCT online da localhost usano equipaggiamento sbloccato; un exe servito da localhost attiverebbe il profilo (da decidere nella tappa 7).

@@ -42,6 +42,8 @@ import { AccountPanel } from './accountPanel'
 import { renderProfilePanel } from './profilePanel'
 import { CoopLobby } from './coopLobby'
 import { SupabaseAuth } from './game/auth'
+import { isLocalTest, prefixedStorage, unlockArmory, unlockProgress } from './game/localTestProfile'
+import type { KeyValueStorage } from './game/progression'
 import type { PlayerSave } from './game/accountSave'
 import { CAMOS, COSMETIC_CATALOG } from './game/cosmetics'
 import type { CosmeticOption } from './game/cosmetics'
@@ -97,9 +99,12 @@ const crosshair = byId('crosshair')
 const hitmarker = byId('hitmarker')
 const soundButton = byId<HTMLButtonElement>('sound-button')
 
-let progress = loadProgress(window.localStorage)
+// Profilo di prova su localhost: tutto sbloccato, in chiavi separate e senza cloud.
+const localTest = isLocalTest(window.location.hostname, window.location.search, import.meta.env.VITE_LOCAL_UNLOCK)
+const saves: KeyValueStorage = localTest ? prefixedStorage(window.localStorage) : window.localStorage
+let progress = localTest ? unlockProgress(loadProgress(saves)) : loadProgress(saves)
 let identity = loadIdentity(window.localStorage)
-let cloud = import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_ANON_KEY
+let cloud = !localTest && import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_ANON_KEY
   ? new SupabaseCloud(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_ANON_KEY)
   : null
 const leaderboardPanel = new LeaderboardPanel({ getCloud: () => cloud, getToken: accountToken })
@@ -108,7 +113,7 @@ let accessibility = loadAccessibility(window.localStorage)
 let currentState: GameState = 'menu'
 let selectedMode: 'zombies' | 'tct' = 'zombies'
 let selectedMap = STATION_13
-let armory: ArmoryState = loadArmory(window.localStorage)
+let armory: ArmoryState = localTest ? unlockArmory(loadArmory(saves)) : loadArmory(saves)
 let accountPanel: AccountPanel | null = null
 let session: NetSession | null = null
 let lobbyBusy = false
@@ -118,8 +123,8 @@ let damageFlashTimer = 0
 let hitmarkerTimer = 0
 let qualityNoticeTimer = 0
 // Stato del tutorial: dichiarato prima del gioco, che notifica subito lo stato iniziale.
-let tutorialSave = createTutorialSave(loadTutorial(window.localStorage), progress.runs > 0 || armory.level > 1)
-saveTutorial(window.localStorage, tutorialSave)
+let tutorialSave = createTutorialSave(loadTutorial(saves), progress.runs > 0 || armory.level > 1)
+saveTutorial(saves, tutorialSave)
 let tutorial = createTracker()
 let tutorialUpgradeOpen = false
 let tutorialLastHud = 0
@@ -174,7 +179,7 @@ const game = new Game(byId('scene'), {
   onCombo: showComboCallout,
   onLoreFound: (id) => {
     foundLore = [...new Set([...foundLore, id])]
-    saveFoundLore(window.localStorage, foundLore)
+    saveFoundLore(saves, foundLore)
     renderArchiveBadge()
   },
   onDamageNumber: showDamageNumber,
@@ -764,7 +769,7 @@ async function submitOnlineRun(result: RunResult): Promise<void> {
 
 function setArmory(next: ArmoryState): void {
   armory = next
-  saveArmory(window.localStorage, armory)
+  saveArmory(saves, armory)
   renderPlayerLevel()
   accountPanel?.scheduleSave()
 }
@@ -783,7 +788,7 @@ function renderProfile(): void {
   const callsignInput = byId<HTMLInputElement>('callsign')
   callsignInput.disabled = username !== null
   callsignInput.title = username ? 'Con un account il nome è il tuo nome utente: cambialo dalla schermata account.' : ''
-  byId('profile-kind').textContent = signedIn ? `ACCOUNT // ${accountPanel?.email ?? ''}` : 'OSPITE // PROGRESSI SU QUESTO DISPOSITIVO'
+  byId('profile-kind').textContent = signedIn ? `ACCOUNT // ${accountPanel?.email ?? ''}` : localTest ? 'PROFILO DI PROVA // TUTTO SBLOCCATO (SOLO LOCALHOST)' : 'OSPITE // PROGRESSI SU QUESTO DISPOSITIVO'
   byId('profile-kind').parentElement?.parentElement?.classList.toggle('signed', signedIn)
   byId<HTMLInputElement>('callsign').value = identity.callsign
 }
@@ -794,11 +799,11 @@ function localSave(): PlayerSave {
 
 function applyMergedSave(save: PlayerSave): void {
   progress = save.progress
-  saveProgress(window.localStorage, progress)
+  saveProgress(saves, progress)
   identity = { ...identity, callsign: save.callsign }
   saveIdentity(window.localStorage, identity)
   armory = save.armory
-  saveArmory(window.localStorage, armory)
+  saveArmory(saves, armory)
   renderPlayerLevel()
   renderMenu()
   renderProfile()
@@ -899,7 +904,7 @@ function grantXp(amount: number): string {
 }
 
 // --- Sfide giornaliere e settimanali ----------------------------------------------------------
-let challenges = loadChallenges(window.localStorage, new Date())
+let challenges = loadChallenges(saves, new Date())
 
 function renderChallenges(): void {
   challenges = refreshChallenges(challenges, new Date())
@@ -945,13 +950,13 @@ function renderChallengesBadge(): void {
 function advanceChallenges(event: ChallengeEvent): { xp: number; text: string } {
   const outcome = recordChallengeEvent(challenges, event, new Date())
   challenges = outcome.state
-  saveChallenges(window.localStorage, challenges)
+  saveChallenges(saves, challenges)
   renderChallengesBadge()
   const completed: ActiveChallenge[] = [...outcome.daily, ...outcome.weekly]
   if (completed.length === 0) return { xp: 0, text: '' }
   const reward = getChallengeRewards(outcome.daily.length, outcome.weekly.length)
   progress = { ...progress, cores: progress.cores + reward.shards }
-  saveProgress(window.localStorage, progress)
+  saveProgress(saves, progress)
   return { xp: reward.xp, text: ` Sfide completate: ${completed.map(describeChallenge).join('; ')} (+◆ ${reward.shards}).` }
 }
 
@@ -969,7 +974,7 @@ function completeRun(result: RunResult): void {
   byId('result-shards').parentElement?.classList.remove('hidden')
   const previousBest = progress.bestScore
   progress = recordRun(progress, result)
-  saveProgress(window.localStorage, progress)
+  saveProgress(saves, progress)
   syncCloudProfile()
   void submitOnlineRun(result)
   byId('result-score').textContent = result.score.toLocaleString('it-IT')
@@ -978,7 +983,7 @@ function completeRun(result: RunResult): void {
   byId('result-shards').textContent = `+${result.shards}`
   byId('gameover-title').textContent = result.won ? 'STAZIONE SICURA' : 'RUN TERMINATA'
   const challengeOutcome = advanceChallenges({ zombie: result })
-  const dailyRecord = result.dailyKey ? recordDailyScore(window.localStorage, result.dailyKey, result.score) : false
+  const dailyRecord = result.dailyKey ? recordDailyScore(saves, result.dailyKey, result.score) : false
   renderDailyRun()
   // Le carte della run moltiplicano l'esperienza (i frammenti li moltiplica già la partita).
   const xp = Math.round((result.kills * XP_REWARDS.zombieKill + Math.max(0, result.wave - 1) * XP_REWARDS.wave + XP_REWARDS.runComplete) * (result.rewardMultiplier ?? 1)) + challengeOutcome.xp
@@ -994,7 +999,7 @@ function completeRun(result: RunResult): void {
 
 function completeTctMatch(result: TctResult): void {
   progress = recordTctMatch(progress, { kills: result.kills, deaths: result.deaths, outcome: result.outcome })
-  saveProgress(window.localStorage, progress)
+  saveProgress(saves, progress)
   syncCloudProfile()
   void submitOnlineMatch(result)
   byId('result-score-label').textContent = 'SQUADRA'
@@ -1061,7 +1066,7 @@ function renderMenu(): void {
       const next = purchaseMetaUpgrade(progress, upgrade.id)
       if (next === progress) return
       progress = next
-      saveProgress(window.localStorage, progress)
+      saveProgress(saves, progress)
       syncCloudProfile()
       renderMenu()
     })
@@ -1362,7 +1367,7 @@ renderKeyLabels()
 function createTracker(): TutorialTracker {
   return new TutorialTracker(tutorialSave.seen, getActionKeyLabel, (seen) => {
     tutorialSave = { ...tutorialSave, seen }
-    saveTutorial(window.localStorage, tutorialSave)
+    saveTutorial(saves, tutorialSave)
   })
 }
 
@@ -1425,12 +1430,12 @@ function updateTutorial(data: HudData): void {
 byId<HTMLInputElement>('tutorial-enabled').checked = tutorialSave.enabled
 byId<HTMLInputElement>('tutorial-enabled').addEventListener('change', (event) => {
   tutorialSave = { ...tutorialSave, enabled: (event.target as HTMLInputElement).checked }
-  saveTutorial(window.localStorage, tutorialSave)
+  saveTutorial(saves, tutorialSave)
   if (!tutorialSave.enabled) hideTutorialHint()
 })
 byId<HTMLButtonElement>('tutorial-restart').addEventListener('click', () => {
   tutorialSave = { seen: [], enabled: true }
-  saveTutorial(window.localStorage, tutorialSave)
+  saveTutorial(saves, tutorialSave)
   tutorial = createTracker()
   byId<HTMLInputElement>('tutorial-enabled').checked = true
   byId('tutorial-restart').textContent = 'TUTORIAL AZZERATO: RIPARTE ALLA PROSSIMA PARTITA'
@@ -1438,9 +1443,9 @@ byId<HTMLButtonElement>('tutorial-restart').addEventListener('click', () => {
 
 // --- Novità --------------------------------------------------------------------------------
 /** Voci non ancora viste, calcolate all'apertura: restano evidenziate finché la pagina è aperta. */
-let unseenNews = getUnseenEntries(loadSeenChangelog(window.localStorage), progress.runs > 0 || armory.level > 1)
+let unseenNews = getUnseenEntries(loadSeenChangelog(saves), progress.runs > 0 || armory.level > 1)
 // Un nuovo giocatore non ha nulla da recuperare: si parte da qui per i prossimi aggiornamenti.
-if (unseenNews.length === 0) markChangelogSeen(window.localStorage)
+if (unseenNews.length === 0) markChangelogSeen(saves)
 
 function renderNewsCard(): void {
   const card = byId('news-card')
@@ -1486,13 +1491,18 @@ function renderNewsPanel(highlight: readonly string[]): void {
 /** Aprendo le novità si considerano lette (restano evidenziate fino alla chiusura del pannello). */
 function openNews(): void {
   renderNewsPanel(unseenNews.map((entry) => entry.id))
-  markChangelogSeen(window.localStorage)
+  markChangelogSeen(saves)
   unseenNews = []
   renderNewsCard()
 }
 
 // --- Archivio della storia ------------------------------------------------------------------
-let foundLore: string[] = loadFoundLore(window.localStorage)
+// Nel profilo di prova l'archivio è pieno, ma in partita le registrazioni restano raccoglibili.
+function loreForRun(): string[] {
+  return localTest ? [] : foundLore
+}
+
+let foundLore: string[] = localTest ? LORE.map((entry) => entry.id) : loadFoundLore(saves)
 
 function renderArchiveBadge(): void {
   byId('archive-badge').textContent = `${foundLore.length}/${LORE.length}`
@@ -1534,7 +1544,7 @@ let lastRunDaily = false
 function renderDailyRun(): void {
   const daily = createDailyRun(getUtcDayKey(new Date()))
   const map = MAPS.find((candidate) => candidate.id === daily.mapId)
-  const best = loadDailyBest(window.localStorage, daily.key)
+  const best = loadDailyBest(saves, daily.key)
   const cards = daily.modifiers.map((id) => RUN_MODIFIERS[id].name).join(' · ')
   byId('daily-run-detail').textContent = `${map?.name.toUpperCase() ?? daily.mapId} · ${cards}${best > 0 ? ` · record di oggi ${best.toLocaleString('it-IT')}` : ''}`
 }
@@ -1543,7 +1553,7 @@ function startDailyRun(): void {
   const daily = createDailyRun(getUtcDayKey(new Date()))
   const map = MAPS.find((candidate) => candidate.id === daily.mapId) ?? STATION_13
   lastRunDaily = true
-  game.start(getMetaBonuses(progress), map, currentLoadout(), { modifiers: daily.modifiers, daily: { key: daily.key, seed: daily.seed }, foundLore })
+  game.start(getMetaBonuses(progress), map, currentLoadout(), { modifiers: daily.modifiers, daily: { key: daily.key, seed: daily.seed }, foundLore: loreForRun() })
 }
 
 function startRun(): void {
@@ -1557,7 +1567,7 @@ function startRun(): void {
     // Squadra: si torna alla stanza; l'host può avviare una nuova partita.
     game.returnToMenu()
     coopLobby.backToLobby()
-  } else game.start(getMetaBonuses(progress), selectedMap, currentLoadout(), { modifiers: runCards, foundLore, mode: soloMode })
+  } else game.start(getMetaBonuses(progress), selectedMap, currentLoadout(), { modifiers: runCards, foundLore: loreForRun(), mode: soloMode })
 }
 
 const coopLobby = new CoopLobby({
@@ -1567,7 +1577,7 @@ const coopLobby = new CoopLobby({
   getMapId: () => selectedMap.id,
   onStart: (coopSession, mapId, players, mode) => {
     closeDrawer()
-    game.startCoop(coopSession, mapId, players, getMetaBonuses(progress), currentLoadout('zombies'), foundLore, mode)
+    game.startCoop(coopSession, mapId, players, getMetaBonuses(progress), currentLoadout('zombies'), loreForRun(), mode)
   },
   onClosed: () => {
     if (game.isCoop) game.returnToMenu()
@@ -1796,7 +1806,7 @@ const armoryScreen = new ArmoryScreen({
   spendCores: (amount) => {
     if (progress.cores < amount) return false
     progress = { ...progress, cores: progress.cores - amount }
-    saveProgress(window.localStorage, progress)
+    saveProgress(saves, progress)
     syncCloudProfile()
     renderMenu()
     return true
@@ -1904,7 +1914,7 @@ soundButton.addEventListener('click', () => {
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
 const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY
 accountPanel = new AccountPanel({
-  auth: supabaseUrl && supabaseKey ? new SupabaseAuth(supabaseUrl, supabaseKey, window.localStorage) : null,
+  auth: !localTest && supabaseUrl && supabaseKey ? new SupabaseAuth(supabaseUrl, supabaseKey, window.localStorage) : null,
   storage: window.localStorage,
   getLocal: localSave,
   applyMerged: applyMergedSave,
@@ -1952,7 +1962,7 @@ renderArchiveBadge()
 renderNewsCard()
 byId<HTMLButtonElement>('news-open').addEventListener('click', () => openDrawer('news'))
 byId<HTMLButtonElement>('news-dismiss').addEventListener('click', () => {
-  markChangelogSeen(window.localStorage)
+  markChangelogSeen(saves)
   unseenNews = []
   renderNewsCard()
 })
@@ -1997,7 +2007,7 @@ async function startBenchmarkFromUrl(): Promise<void> {
   const host: BenchmarkHost = {
     startMap: (map, mapQuality) => {
       applyGraphicsQuality(mapQuality)
-      game.start(getMetaBonuses(progress), map, currentLoadout(), { foundLore })
+      game.start(getMetaBonuses(progress), map, currentLoadout(), { foundLore: loreForRun() })
     },
     place: (point) => game.debugPlace(point.x, point.y, point.z, point.yaw, point.pitch),
     spawn: (count) => {
