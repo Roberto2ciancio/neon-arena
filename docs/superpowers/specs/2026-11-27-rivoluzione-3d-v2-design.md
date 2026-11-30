@@ -18,14 +18,18 @@ Un FPS a zombie **horror realistico**, fluido a **60 FPS su Intel Iris Xe** (e m
 
 ## Hardware di riferimento (decisione dell'utente, 2026-11-30)
 
-Sostituisce l'Iris Xe in tutto il documento. Due riferimenti:
+Sostituisce l'Iris Xe in tutto il documento. Quattro preset. Schede scelte dall'utente; processori scelti da Claude (richiesta: nessun collo di bottiglia, fascia media fra i più economici per quella scheda).
 
-- **Preset alto:** Ryzen 7 7800X3D, RTX 3060 Ti o 4060 Ti, 16 GB DDR5 (meglio 32).
-- **Preset basso e medio:** Intel Core Ultra 5 di prima generazione (Meteor Lake). Interpretazione di Claude, da confermare: portatile con la sola grafica integrata Arc (tipo Ultra 5 125H).
+| Preset | Scheda video | Processore | RAM | Risoluzione (da confermare) | Draw call | Triangoli | Texture in memoria | Post |
+|---|---|---|---|---|---|---|---|---|
+| Basso | nessuna dedicata (integrata Arc) | Core Ultra 5 125H | 16 GB | 1080p dinamica | ≤ 300 | ≤ 600 mila | ≤ 0,5 GB | 1 |
+| Medio | GTX 1650 / 1650 Ti 4 GB | Core i3-12100F | 16 GB | 1080p dinamica | ≤ 700 | ≤ 1,5 M | ≤ 1,5 GB | 2 |
+| Alto | RTX 3060 Ti / 4060 Ti | Ryzen 5 7500F | 16 GB DDR5 (meglio 32) | 1080p | ≤ 1.500 | ≤ 4 M | ≤ 3 GB | 5 |
+| Molto alto | RX 7800 XT | Ryzen 5 7600 | 32 GB DDR5 | 1440p | ≤ 2.000 | ≤ 6 M | ≤ 6 GB | 6 |
 
-Obiettivo su entrambi: 60 FPS, p95 ≤ 20 ms; 1080p (presupposto di Claude, da confermare), con risoluzione dinamica ammessa su basso e medio.
+Obiettivo su ogni preset: 60 FPS medi, p95 ≤ 20 ms con orda di 24. I budget sono stime da misurare su macchine vere. Restano: numero di luci costante in partita, preriscaldamento degli shader, download contenuto. Le forme e le collisioni delle mappe sono uguali su tutti i preset; cambiano livello di dettaglio, vegetazione decorativa, luci, ombre e texture. Il preset «molto alto» va ancora creato (oggi: low, medium, high).
 
-Budget provvisori (stime, da misurare su macchine vere): basso ≤ 300 draw call e 600 mila triangoli; medio ≤ 500 e 1 M; alto ≤ 2.000 e 4 M. Post: 1, 2, 5 passaggi. Texture in memoria sull'alto ≤ 3 GB. Restano: numero di luci costante in partita, preriscaldamento degli shader, download contenuto. Conseguenza: gli oggetti nuovi hanno più livelli di dettaglio, e luci e materiali costosi si accendono solo sull'alto.
+Note: la 1650 Ti esiste solo per portatili; su un fisso vale la GTX 1650.
 
 Il PC di sviluppo (Iris Xe) usa il preset basso per provare e misura solo le regressioni: non può confermare l'obiettivo.
 
