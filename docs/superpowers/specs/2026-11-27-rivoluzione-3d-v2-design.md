@@ -11,6 +11,7 @@ Un FPS a zombie **horror realistico**, fluido a **60 FPS su Intel Iris Xe** (e m
 - Stile: horror realistico (buio, nebbia, luci scarse, zombie credibili).
 - **Tutte le modalità proposte:** bibite con vantaggi (perk), potenziamento delle armi stile Pack-a-Punch, serie di uccisioni, missione principale con segreti nella mappa, deathmatch a squadre contro bot.
 - **3 mappe nuove**, progettate da zero.
+- **Ogni tipologia di zombie con un'estetica completamente diversa** (2026-11-30, tappa 5).
 - **HUD minimale** e dentro il mondo.
 - Modelli generati con **Tripo**, più avanti (la chiave la imposta l'utente quando servirà).
 - Skill di riferimento: `threejs-game-director` e le sorelle, `threejs-perf`.
@@ -34,6 +35,8 @@ Grafica più bella con meno FPS; zombie realistici che scattano in massa; HUD ch
 3. **HUD minimale:** vita dal bordo dello schermo e dal respiro, munizioni vicino all'arma e solo quando servono, punteggio e crediti a scomparsa, prompt piccoli e contestuali, niente sovrapposizioni; menu e pausa nello stesso stile.
 4. **Kit del mondo e 3 mappe nuove:** kit modulare instanziato di edifici danneggiati, interni, detriti, veicoli; tre mappe progettate per l'horror (percorsi a cerchio, punti stretti, zone buie, aree sbloccabili con porte) con missione principale. Le 6 mappe attuali vengono ritirate quando le 3 nuove sono pronte (*scelta mia: va confermata quando avremo le mappe*).
 5. **Zombie e armi con Tripo:** zombie realistici con LOD e animazioni (camminata, corsa, attacco, morte), armi e braccia; budget per modello fissato prima della generazione.
+   **Richiesta dell'utente (2026-11-30): estetica completamente diversa per OGNI tipologia di zombie.** Non bastano tinta, scala e accessori sullo stesso corpo (com'è oggi in `zombieVariants.ts`): ogni tipo ha il suo modello, con corpo, sagoma, abiti o carne e modo di muoversi propri. Vale per tutti e 12: Errante, Corridore, Corazzato, Strisciante, Sputatore, Urlatore, Saltatore, Gonfio, Ombra, Scudiero, Bruto, Tiranno. Anche i 3 miniboss (Rigenerante, Spettro, Corrosivo), che oggi riusano il corpo di altri tipi, vanno distinti con un modello proprio.
+   Criteri di accettazione: ogni tipo si riconosce dalla sola sagoma nera a 20 m; nessun corpo condiviso fra due tipi; hitbox aggiornate alla nuova sagoma; LOD per ciascuno; 60 FPS con l'orda mista di 24. Prima della generazione: scheda di ogni tipo approvata dall'utente.
 6. **Modalità:**
    bibite con vantaggi (macchinette sulla mappa, effetti come ricarica veloce, vita extra, rianimazione rapida);
    potenziamento delle armi (macchina che migliora l'arma a pagamento);
