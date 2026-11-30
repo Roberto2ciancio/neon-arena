@@ -122,7 +122,7 @@ const DEBRIS_CLEARANCE = 1.5
 export function placeDebris(map: MapDefinition, seed: number): DebrisPlacement[] {
   const random = seeded(seed * 104729 + map.arenaLimit * 31 + map.id.length)
   const limit = map.arenaLimit - 0.5
-  const keepClear = [...map.stations, ...map.doors, map.playerSpawn, map.extraction, ...(map.generator ? [map.generator] : [])]
+  const keepClear = [...map.stations, ...map.doors, ...(map.bonfires ?? []), map.playerSpawn, map.extraction, ...(map.generator ? [map.generator] : [])]
   const boxes = [...map.obstacles, ...map.buildings]
   const openings = getMapUnderground(map).openings
   const target = Math.round(map.arenaLimit * 2.8)
@@ -225,7 +225,29 @@ export function createSandbagGeometry(): THREE.BufferGeometry {
   return merge(parts)
 }
 
-export const PROP_KINDS = ['gurney', 'wheelchair', 'iv-stand', 'bed'] as const
+/** Blocco di marmo da cava: base squadrata e cima irregolare. */
+export function createStoneBlockGeometry(): THREE.BufferGeometry {
+  const random = seeded(4021)
+  const geometry = new THREE.BoxGeometry(1, 1, 1, 4, 3, 3)
+  geometry.translate(0, 0.5, 0)
+  const position = geometry.getAttribute('position') as THREE.BufferAttribute
+  // Un solo spostamento per punto: le facce condividono gli spigoli e non devono aprirsi.
+  const jitter = new Map<string, [number, number, number]>()
+  for (let index = 0; index < position.count; index += 1) {
+    const point = [position.getX(index), position.getY(index), position.getZ(index)] as const
+    const key = point.map((value) => value.toFixed(3)).join()
+    let shift = jitter.get(key)
+    if (!shift) {
+      shift = [0.96 + random() * 0.04, point[1] > 0.99 ? -random() * 0.04 : 0, 0.96 + random() * 0.04]
+      jitter.set(key, shift)
+    }
+    position.setXYZ(index, point[0] * shift[0], point[1] + shift[1], point[2] * shift[2])
+  }
+  geometry.computeVertexNormals()
+  return geometry
+}
+
+export const PROP_KINDS = ['gurney', 'wheelchair', 'iv-stand', 'bed', 'cart', 'cross', 'bench', 'woodpile', 'cable-cabin'] as const
 export type PropKind = (typeof PROP_KINDS)[number]
 
 function box(width: number, height: number, depth: number, x: number, y: number, z: number): THREE.BufferGeometry {
@@ -242,7 +264,7 @@ function rod(radius: number, length: number, x: number, y: number, z: number, ax
   return geometry
 }
 
-/** Oggetti di scena dell'ospedale, a misura reale (lunghezza lungo x), un solo materiale ciascuno. */
+/** Oggetti di scena di ospedale e borgo, a misura reale (lunghezza lungo x), un solo materiale ciascuno. */
 export function createPropGeometry(kind: PropKind): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = []
   if (kind === 'gurney') {
@@ -274,6 +296,40 @@ export function createPropGeometry(kind: PropKind): THREE.BufferGeometry {
     }
     parts.push(rod(0.01, 0.35, 0, 1.75, 0, 'x'))
     parts.push(box(0.1, 0.18, 0.04, 0.14, 1.58, 0))
+  } else if (kind === 'cart') {
+    // Carrello da cava: cassone su quattro ruote di ferro.
+    parts.push(box(1.5, 0.08, 0.8, 0, 0.42, 0))
+    for (const z of [-0.42, 0.42]) parts.push(box(1.6, 0.6, 0.06, 0, 0.74, z))
+    for (const x of [-0.77, 0.77]) parts.push(box(0.06, 0.6, 0.84, x, 0.74, 0))
+    for (const x of [-0.5, 0.5]) for (const z of [-0.36, 0.36]) {
+      const wheel = new THREE.CylinderGeometry(0.2, 0.2, 0.07, 12)
+      wheel.rotateX(Math.PI / 2)
+      wheel.translate(x, 0.2, z)
+      parts.push(wheel)
+    }
+    parts.push(rod(0.03, 0.5, 1.0, 0.36, 0, 'x'))
+  } else if (kind === 'cross') {
+    parts.push(box(0.62, 0.16, 0.4, 0, 0.08, 0), box(0.12, 1.15, 0.1, 0, 0.7, 0), box(0.62, 0.12, 0.1, 0, 0.95, 0))
+    parts.push(box(0.4, 0.28, 0.06, 0, 0.3, 0.07))
+  } else if (kind === 'bench') {
+    for (const z of [-0.14, 0.02, 0.18]) parts.push(box(1.7, 0.05, 0.13, 0, 0.45, z))
+    for (const y of [0.64, 0.82]) parts.push(box(1.7, 0.12, 0.04, 0, y, -0.24))
+    for (const x of [-0.72, 0.72]) parts.push(box(0.07, 0.45, 0.4, x, 0.225, 0.02), box(0.07, 0.48, 0.06, x, 0.66, -0.24))
+  } else if (kind === 'woodpile') {
+    for (let row = 0; row < 4; row += 1) for (let log = 0; log < 7 - row; log += 1) {
+      const trunk = new THREE.CylinderGeometry(0.115, 0.125, 0.9, 7)
+      trunk.rotateX(Math.PI / 2)
+      trunk.rotateZ(row + log)
+      trunk.translate((log - (6 - row) / 2) * 0.25, 0.126 + row * 0.215, ((row * 3 + log * 5) % 4) * 0.02)
+      parts.push(trunk)
+    }
+  } else if (kind === 'cable-cabin') {
+    // Cabina con pareti piene in basso e montanti ai vetri, appesa al cavo portante (lungo x).
+    parts.push(box(2.2, 0.1, 1.5, 0, 0.05, 0), box(2.2, 0.12, 1.5, 0, 2.2, 0))
+    for (const z of [-0.72, 0.72]) parts.push(box(2.2, 0.95, 0.06, 0, 0.55, z))
+    for (const x of [-1.07, 1.07]) parts.push(box(0.06, 0.95, 1.5, x, 0.55, 0))
+    for (const x of [-1.06, 0, 1.06]) for (const z of [-0.71, 0.71]) parts.push(box(0.08, 1.2, 0.08, x, 1.6, z))
+    parts.push(box(0.12, 1.1, 0.12, 0, 2.8, 0), box(0.9, 0.16, 0.16, 0, 3.35, 0), rod(0.035, 13, 0, 3.45, 0, 'x'))
   } else {
     parts.push(box(2.05, 0.18, 0.95, 0, 0.55, 0))
     parts.push(box(1.95, 0.14, 0.88, 0, 0.71, 0))

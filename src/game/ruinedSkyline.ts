@@ -91,16 +91,45 @@ function building(random: () => number, distance: number, angle: number): THREE.
   return parts
 }
 
+/** Due catene di monti concentriche: quella lontana più alta e più chiara per la foschia. */
+function mountainRange(random: () => number, distance: number, height: number, color: THREE.Color): THREE.BufferGeometry {
+  const segments = 96
+  const phases = [random() * 6, random() * 6, random() * 6]
+  const positions: number[] = []
+  const top = (index: number) => {
+    const angle = ((index % segments) / segments) * Math.PI * 2
+    const wave = Math.sin(angle * 5 + phases[0]!) * 0.22 + Math.sin(angle * 11 + phases[1]!) * 0.14 + Math.sin(angle * 23 + phases[2]!) * 0.07
+    return height * (0.75 + wave)
+  }
+  const point = (index: number, y: number) => {
+    const angle = ((index % segments) / segments) * Math.PI * 2
+    return [Math.cos(angle) * distance, y, Math.sin(angle) * distance]
+  }
+  for (let index = 0; index < segments; index += 1) {
+    const a = point(index, -2)
+    const b = point(index + 1, -2)
+    const c = point(index + 1, top(index + 1))
+    const d = point(index, top(index))
+    positions.push(...a, ...b, ...c, ...a, ...c, ...d)
+  }
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  return paint(geometry, color, -1)
+}
+
 export function createRuinedSkyline(map: MapDefinition): THREE.Mesh {
   const random = seeded(map.arenaLimit * 31 + map.id.length * 7 + map.id.charCodeAt(0))
   const parts: THREE.BufferGeometry[] = []
-  for (let index = 0; index < BUILDINGS; index += 1) {
+  if (map.horizon === 'mountains') {
+    parts.push(mountainRange(random, map.arenaLimit + 110, 62, new THREE.Color(0x161b22)))
+    parts.push(mountainRange(random, map.arenaLimit + 66, 34, WALL))
+  } else for (let index = 0; index < BUILDINGS; index += 1) {
     const angle = (index / BUILDINGS) * Math.PI * 2 + random() * 0.04
     parts.push(...building(random, map.arenaLimit + 58 + random() * 55, angle))
   }
   const merged = mergeGeometries(parts, false)!
   for (const part of parts) part.dispose()
-  const mesh = new THREE.Mesh(merged, new THREE.MeshBasicMaterial({ vertexColors: true, fog: true }))
+  const mesh = new THREE.Mesh(merged, new THREE.MeshBasicMaterial({ vertexColors: true, fog: true, side: map.horizon === 'mountains' ? THREE.DoubleSide : THREE.FrontSide }))
   mesh.name = 'ruined-skyline'
   mesh.matrixAutoUpdate = false
   return mesh

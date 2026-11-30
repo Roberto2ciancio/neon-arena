@@ -50,7 +50,7 @@ export function lampHead(lamp: LampPost): { x: number; y: number; z: number } {
 
 export function placeLampPosts(map: MapDefinition): LampPost[] {
   const limit = map.arenaLimit - 2
-  const keepClear = [...map.stations, ...map.doors, map.playerSpawn, map.extraction, ...(map.generator ? [map.generator] : [])]
+  const keepClear = [...map.stations, ...map.doors, ...(map.bonfires ?? []), map.playerSpawn, map.extraction, ...(map.generator ? [map.generator] : [])]
   const boxes = [...map.obstacles, ...map.buildings]
   const openings = getMapUnderground(map).openings
   const free = (x: number, z: number) =>

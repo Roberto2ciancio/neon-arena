@@ -30,6 +30,8 @@ const GRADES: Record<string, ColorGrade> = {
   'metro-07': { lift: [0.02, 0.01, 0.0], gain: [1.06, 0.98, 0.88], saturation: 0.98, contrast: 1.08, vignette: 0.4 },
   // Luce fredda e malata delle corsie.
   'ospedale-sr': { lift: [0.0, 0.012, 0.014], gain: [0.92, 1.0, 1.03], saturation: 0.9, contrast: 1.1, vignette: 0.42 },
+  // Nebbia di montagna azzurrina, rotta dall'arancio dei falò.
+  'borgo-cava': { lift: [0.006, 0.008, 0.016], gain: [1.02, 0.99, 0.98], saturation: 0.94, contrast: 1.08, vignette: 0.38 },
 }
 
 /**

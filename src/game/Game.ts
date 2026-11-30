@@ -14,6 +14,7 @@ import type { WaveEventId, WaveEventModifiers } from './waveEvents'
 import { shouldSprint, TOUCH_ACTION_KEYS, TOUCH_LOOK_SCALE } from './touchInput'
 import type { TouchAction, TouchTarget } from './touchInput'
 import { animateWeather } from './weather'
+import { animateFlames } from './bonfires'
 import { RARITIES, rollMysteryBox } from './mysteryBox'
 import type { FieldTier } from './fieldWeapons'
 import { ATTACHMENTS } from './attachments'
@@ -4695,6 +4696,7 @@ export class Game implements TouchTarget {
     this.frameKills = 0
     if (this.state === 'playing' || (this.state === 'paused' && this.coop)) this.update(delta)
     else if (this.state === 'menu') this.updateMenu(time)
+    animateFlames(this.mapContent.flames, time / 1000)
     this.followLights.update(this.camera.position, frameDuration)
     this.shadowTimer -= frameDuration
     if (this.shadowTimer <= 0) {

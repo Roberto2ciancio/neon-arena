@@ -13,7 +13,7 @@ export interface MapObstacleDefinition {
   width: number
   height: number
   depth: number
-  style: 'cover' | 'wall' | 'pillar' | 'container' | 'car' | 'crate' | 'barrel' | 'tent' | 'sandbags'
+  style: 'cover' | 'wall' | 'pillar' | 'container' | 'car' | 'crate' | 'barrel' | 'tent' | 'sandbags' | 'stone'
 }
 
 /** Oggetto di scena decorativo, senza collisione (barelle, letti...). */
@@ -112,6 +112,10 @@ export interface MapDefinition {
   underground?: readonly UndergroundDefinition[]
   /** Oggetti di scena decorativi. */
   props?: readonly MapPropDefinition[]
+  /** Orizzonte: palazzi in rovina (predefinito) o creste di montagna. */
+  horizon?: 'city' | 'mountains'
+  /** Falò accesi: luce e punto di riferimento, senza collisione. */
+  bonfires?: readonly { x: number; z: number }[]
   /** Passi della missione principale, in ordine. */
   quest?: readonly QuestPoint[]
 }
@@ -757,8 +761,8 @@ export const OSPEDALE_SR: MapDefinition = {
     // Cortile e viale: barelle e sedie a rotelle lasciate durante l'evacuazione.
     prop('gurney', -3, -7, 0.3), prop('gurney', 5, -4.6, -0.6), prop('wheelchair', -10, 14, 1.2), prop('gurney', 9, 18, 2.4),
     prop('wheelchair', 4, 22, -0.5), prop('iv-stand', -5, -6), prop('iv-stand', 9.5, -6.5),
-    // Tende della quarantena: brande.
-    prop('bed', -8, -9, 0), prop('bed', 6, -9.5, 0),
+    // Dietro le tende della quarantena (piene): brande.
+    prop('bed', -8, -12.4, 0), prop('bed', 7, -12.4, 0),
     // Pronto soccorso.
     prop('gurney', -28, -10, 1.57), prop('gurney', -21, -11, 0.2), prop('iv-stand', -29, -4), prop('wheelchair', -20.5, -1.8, 3),
     // Corsie: letti in fila al piano terra e al primo piano.
@@ -778,4 +782,132 @@ export const OSPEDALE_SR: MapDefinition = {
   ],
 }
 
-export const MAPS = [STATION_13, DEPOT_06, DISTRICT_ZERO, PORT_09, LAB_21, METRO_07, OSPEDALE_SR] as const
+// ---------------------------------------------------------------------------
+// Borgo Cava (tappa 4): borgo di montagna attorno alla piazza della chiesa. Due anelli: la piazza
+// e il giro dietro chiesa e cimitero, uniti dalla galleria di scavo sotto il piazzale di cava.
+// ---------------------------------------------------------------------------
+
+const BORGO_BUILDINGS: BuildingDefinition[] = [
+  { id: 'chiesa', name: 'CHIESA', kind: 'building', x: 0, z: -14, width: 12, depth: 14, floors: 2, doors: ['south', 'north'], style: 'concrete' },
+  { id: 'municipio', name: 'MUNICIPIO', kind: 'building', x: -18, z: -2, width: 10, depth: 12, floors: 2, doors: ['east', 'north'], style: 'brick' },
+  { id: 'osteria', name: 'OSTERIA', kind: 'building', x: 18, z: 2, width: 10, depth: 10, floors: 2, doors: ['north', 'south'], style: 'brick' },
+  { id: 'casa-sud', name: 'CASA TAMBURI', kind: 'building', x: -20, z: 20, width: 9, depth: 9, floors: 1, doors: ['north', 'east'], style: 'brick' },
+  { id: 'casa-capocava', name: 'CASA DEL CAPOCAVA', kind: 'building', x: 20, z: 22, width: 9, depth: 8, floors: 1, doors: ['north'], style: 'brick' },
+  { id: 'funivia', kind: 'tower', x: 26, z: -22, width: 10, depth: 8, floors: 1, doors: [], style: 'industrial' },
+  { id: 'magazzino', name: 'MAGAZZINO', kind: 'building', x: -26, z: -22, width: 12, depth: 10, floors: 1, doors: ['south', 'east'], style: 'industrial' },
+]
+
+/** Galleria sotto il piazzale: rampe a ovest e a sud, quella est è chiusa da un cancello. */
+const BORGO_TUNNEL: UndergroundDefinition = {
+  id: 'galleria',
+  name: 'GALLERIA DI SCAVO',
+  minX: -12,
+  maxX: 12,
+  minZ: -38,
+  maxZ: -27,
+  depth: 4.2,
+  entrances: [
+    { x: -11.4, z: -32.5, direction: 'east' },
+    { x: 0, z: -27.6, direction: 'north' },
+    { x: 11.4, z: -32.5, direction: 'west' },
+  ],
+  props: [
+    { x: -4, z: -36.6, width: 2.4, depth: 1.4, height: 1.2 },
+    { x: 8, z: -36.4, width: 2.2, depth: 1.6, height: 1.5 },
+  ],
+}
+
+export const BORGO_CAVA: MapDefinition = {
+  id: 'borgo-cava',
+  name: 'Borgo Cava',
+  // Nebbia fredda di montagna; la scaldano lampioni e falò.
+  theme: {
+    background: 0x090b10, fog: 0x1c222c, fogDensity: 0.012, skyTop: 0x06080d, skyHorizon: 0x232c3a, skyGlow: 0x5d6f8c,
+    hemisphereSky: 0xb9c6da, hemisphereGround: 0x17140f, keyLight: 0xd6e2ff, keyIntensity: 2.9, rimLight: 0xffa15c, rimIntensity: 0.6,
+    ground: ['#2b2a28', '#434039'], weather: 'none', particles: 0xb8c2cf,
+  },
+  arenaLimit: 40,
+  playerSpawn: { x: 0, z: 33 },
+  enemySpawnRadius: 39,
+  extraction: { x: -24, z: -34 },
+  generator: { x: 30, z: 8 },
+  horizon: 'mountains',
+  buildings: BORGO_BUILDINGS,
+  underground: [BORGO_TUNNEL],
+  bonfires: [
+    { x: -3, z: 24 }, { x: 5, z: 4 }, { x: -18, z: 10 }, { x: 14, z: -14 }, { x: -7.7, z: -14.2 }, { x: -18, z: -33 }, { x: 28, z: 16 },
+  ],
+  obstacles: [
+    // Piazza: fontana di marmo asciutta, barricata dei paesani verso la chiesa.
+    { id: 'fountain', x: 0, z: 8, width: 3.2, height: 1, depth: 3.2, style: 'stone' },
+    { id: 'barricade-west', x: -9, z: 2, width: 3.4, height: 1, depth: 0.7, style: 'sandbags' },
+    { id: 'barricade-east', x: 8, z: -2, width: 0.7, height: 1, depth: 3.4, style: 'sandbags' },
+    // Cimitero a ovest della chiesa, chiuso dal muro a ponente: un corridoio aperto alle due estremità.
+    { id: 'cemetery-west', x: -13, z: -15, width: 0.4, height: 1.9, depth: 9, style: 'wall' },
+    // Vicoli: muri degli orti che stringono il passaggio fra le case.
+    { id: 'garden-west', x: -14, z: 15.2, width: 0.4, height: 2.2, depth: 4, style: 'wall' },
+    { id: 'garden-east', x: 12.5, z: 22, width: 0.4, height: 2.2, depth: 8, style: 'wall' },
+    { id: 'lane-east', x: 27, z: -4, width: 5, height: 2.2, depth: 0.4, style: 'wall' },
+    { id: 'lane-west', x: -28, z: 7, width: 5, height: 2.2, depth: 0.4, style: 'wall' },
+    // Piazzale di cava: blocchi di marmo pronti per la discesa a valle.
+    { id: 'marble-a', x: -16, z: -27, width: 2.6, height: 1.6, depth: 1.8, style: 'stone' },
+    { id: 'marble-b', x: 16, z: -31, width: 2.4, height: 1.5, depth: 2.4, style: 'stone' },
+    { id: 'marble-c', x: 18.2, z: -33.4, width: 1.8, height: 1, depth: 2.2, style: 'stone' },
+    { id: 'marble-d', x: 10, z: -23, width: 3, height: 1.9, depth: 1.8, style: 'stone' },
+    { id: 'marble-e', x: 30, z: -34, width: 3.2, height: 2.2, depth: 2, style: 'stone' },
+    { id: 'marble-f', x: 31, z: -10, width: 2, height: 1.2, depth: 2.6, style: 'stone' },
+    // Strada d'accesso: pullman dei malati e auto abbandonate.
+    { id: 'bus', x: 10, z: 32, width: 8, height: 2.8, depth: 2.6, style: 'container' },
+    { id: 'car-square', x: -10, z: 13, width: 2.2, height: 1.5, depth: 4.6, style: 'car' },
+    { id: 'car-road', x: -9, z: 32, width: 4.6, height: 1.5, depth: 2.2, style: 'car' },
+    { id: 'barrier-west', x: -27, z: 28, width: 4, height: 1, depth: 0.6, style: 'cover' },
+    { id: 'barrier-east', x: 31, z: 22, width: 0.6, height: 1, depth: 4, style: 'cover' },
+    ...crateStack('crates-osteria', 13, 9.5),
+    ...crateStack('crates-magazzino', -17, -20, false),
+    ...barrels('barrels-generator', 33, 12),
+    ...barrels('barrels-funivia', 19, -20),
+    ...cornerPillars(38, 7),
+  ],
+  doors: [
+    { id: 'galleria-gate', x: 11.85, z: -32.5, width: 0.36, depth: 2.6, height: 2.5, cost: 12, underground: { id: 'galleria', entrance: 2 } },
+    buildingDoor('capocava-door', BORGO_BUILDINGS[4]!, 'north', 10),
+    buildingDoor('magazzino-door', BORGO_BUILDINGS[6]!, 'south', 8),
+  ],
+  stations: [
+    weapon('station-road', 'smg-9', 4, 0, 28),
+    weapon('station-square', 'r-44', -4, 0, 5),
+    weapon('station-chiesa', 'dmr-3', 3, 0, -18),
+    weapon('station-municipio', 'ap-18', -16, 0, -5),
+    weapon('station-osteria', 'sg-6', 20, 0, 5),
+    weapon('station-casa-sud', 'vx-45', -18, 0, 22),
+    weapon('station-funivia', 'lmg-75', 22, 0, -15),
+    weapon('station-galleria', 'ak-74r', -4, -4.2, -30),
+    { ...weapon('station-vault', 'br-3', 22, 0, 24), premium: true },
+    { id: 'station-box', kind: 'box', x: 4, y: -4.2, z: -36, cost: STATION_COSTS.box },
+    { id: 'station-ammo', kind: 'ammo', x: -9, y: 0, z: -4, cost: STATION_COSTS.ammo },
+    { id: 'station-medkit', kind: 'medkit', x: 10, y: 0, z: 14, cost: STATION_COSTS.medkit },
+  ],
+  props: [
+    // Cimitero: file di croci.
+    prop('cross', -11.5, -18, 0.1), prop('cross', -9.6, -17.8, -0.1), prop('cross', -11.4, -15.6, 0.2), prop('cross', -9.4, -15.4, 0), prop('cross', -11.6, -13.2, -0.2),
+    prop('cross', -9.7, -13, 0.1),
+    // Piazza e falò: panche e legna.
+    prop('bench', -4, 8, 1.57), prop('bench', 4.2, 9, -1.57), prop('bench', 5, 5.9, 3.14), prop('bench', -5.2, 24.4, 1.4), prop('woodpile', -5, 27, 0.2),
+    prop('woodpile', 12, 3, 1.57), prop('woodpile', -18, 13.4, 0), prop('woodpile', 25.5, 17, 1.2),
+    // Chiesa: panche spostate.
+    prop('bench', -1, -16, 3.14), prop('bench', -1, -17.6, 3.14), prop('bench', 2.6, -12, 0.5),
+    // Cava: carrelli fuori e in galleria.
+    prop('cart', -18.5, -30, 0.4), prop('cart', 16, -26.6, 1.2), prop('cart', 12.5, -19.5, -0.3),
+    prop('cart', -8, -36, 0, -4.2), prop('cart', 5.5, -29.4, 0.1, -4.2),
+    // Funivia: la cabina ferma accanto alla piattaforma.
+    prop('cable-cabin', 26, -28, 1.5708, 3.3),
+  ],
+  quest: [
+    { id: 'registro-parrocchiale', x: 3, y: 3.2, z: -17 },
+    { id: 'tomba-fondatore', x: -10.5, y: 0, z: -16.8 },
+    { id: 'carrello-galleria', x: -8, y: -4.2, z: -34.8 },
+    { id: 'cabina-funivia', x: 26, y: 3.2, z: -24 },
+  ],
+}
+
+export const MAPS = [STATION_13, DEPOT_06, DISTRICT_ZERO, PORT_09, LAB_21, METRO_07, OSPEDALE_SR, BORGO_CAVA] as const

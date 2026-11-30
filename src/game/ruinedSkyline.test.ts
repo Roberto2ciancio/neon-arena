@@ -49,6 +49,22 @@ describe('skyline in rovina', () => {
   })
 })
 
+describe('orizzonte di montagna', () => {
+  it('Borgo Cava ha creste chiuse tutto attorno e nessuna finestra', () => {
+    const map = MAPS.find((candidate) => candidate.id === 'borgo-cava')!
+    const geometry = createRuinedSkyline(map).geometry
+    const lit = geometry.getAttribute(SKYLINE_LIT_ATTRIBUTE)
+    expect(Array.from(lit.array as Float32Array).every((value) => value === -1)).toBe(true)
+    const position = geometry.getAttribute('position')
+    const peaks = new Array<number>(16).fill(0)
+    for (let index = 0; index < position.count; index += 1) {
+      const slot = Math.min(15, Math.floor(((Math.atan2(position.getZ(index), position.getX(index)) + Math.PI) / (Math.PI * 2)) * 16))
+      peaks[slot] = Math.max(peaks[slot]!, position.getY(index))
+    }
+    for (const peak of peaks) expect(peak).toBeGreaterThan(14)
+  })
+})
+
 describe('cielo coperto', () => {
   it('l’illuminazione horror lo richiede', () => {
     expect(HORROR_LIGHTING.overcastSky).toBe(true)

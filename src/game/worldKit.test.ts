@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
-import { createCorrugatedContainerGeometry, createDamagedWallGeometry, createJerseyBarrierGeometry, createPropGeometry, createSandbagGeometry, createTentGeometry, DEBRIS_KINDS, kitTransform, placeDebris, PROP_KINDS } from './worldKit'
+import { createCorrugatedContainerGeometry, createDamagedWallGeometry, createJerseyBarrierGeometry, createPropGeometry, createSandbagGeometry, createStoneBlockGeometry, createTentGeometry, DEBRIS_KINDS, kitTransform, placeDebris, PROP_KINDS } from './worldKit'
 import { MAPS } from './maps'
 import { getMapUnderground } from './mapGeometry'
 
@@ -107,8 +107,8 @@ describe('kit del mondo: detriti', () => {
 })
 
 describe('kit del mondo: ospedale e quarantena', () => {
-  it('tenda e sacchi di sabbia nel cubo unitario e leggeri', () => {
-    for (const geometry of [createTentGeometry(), createSandbagGeometry()]) {
+  it('tenda, sacchi di sabbia e blocchi di marmo nel cubo unitario e leggeri', () => {
+    for (const geometry of [createTentGeometry(), createSandbagGeometry(), createStoneBlockGeometry()]) {
       const box = expectUnitBox(geometry)
       expect(box.max.y).toBeGreaterThan(0.95)
       expect(triangles(geometry)).toBeLessThan(800)
@@ -116,7 +116,7 @@ describe('kit del mondo: ospedale e quarantena', () => {
   })
 
   it('oggetti di scena a misura reale, bassi e leggeri', () => {
-    for (const kind of PROP_KINDS) {
+    for (const kind of PROP_KINDS.filter((candidate) => candidate !== 'cable-cabin')) {
       const geometry = createPropGeometry(kind)
       geometry.computeBoundingBox()
       const box = geometry.boundingBox!
@@ -126,5 +126,19 @@ describe('kit del mondo: ospedale e quarantena', () => {
       expect(Math.max(box.max.x - box.min.x, box.max.z - box.min.z)).toBeLessThan(2.3)
       expect(triangles(geometry)).toBeLessThan(1500)
     }
+  })
+
+  it('la cabina della funivia è grande abbastanza per due persone, appesa al suo cavo', () => {
+    const geometry = createPropGeometry('cable-cabin')
+    geometry.computeBoundingBox()
+    const box = geometry.boundingBox!
+    expect(box.min.y).toBeGreaterThanOrEqual(-1e-6)
+    expect(box.max.y).toBeGreaterThan(2.4)
+    expect(box.max.y).toBeLessThan(4)
+    expect(triangles(geometry)).toBeLessThan(1500)
+  })
+
+  it('il borgo ha carro, croce, panca e legnaia', () => {
+    expect(PROP_KINDS).toEqual(expect.arrayContaining(['cart', 'cross', 'bench', 'woodpile', 'cable-cabin']))
   })
 })

@@ -14,10 +14,11 @@ import { createEnvironmentModel } from './environmentAssets'
 import { getPhotographicMaterialMaps } from './textureAssets'
 import { addStructureMeshes, createSky, createSkyline } from './structureRendering'
 import { createOvercastSky, createRuinedSkyline } from './ruinedSkyline'
-import { createCorrugatedContainerGeometry, createDamagedWallGeometry, createDebrisGeometry, createJerseyBarrierGeometry, createPropGeometry, createSandbagGeometry, createTentGeometry, DEBRIS_KINDS, kitTransform, placeDebris, PROP_KINDS } from './worldKit'
+import { createCorrugatedContainerGeometry, createDamagedWallGeometry, createDebrisGeometry, createJerseyBarrierGeometry, createPropGeometry, createSandbagGeometry, createStoneBlockGeometry, createTentGeometry, DEBRIS_KINDS, kitTransform, placeDebris, PROP_KINDS } from './worldKit'
 import type { DebrisKind, PropKind } from './worldKit'
 import { createLampHeadGeometry, createLampPostGeometry, createLightPoolTexture, LAMP, lampHead, lampLightSources, placeLampPosts } from './lampPosts'
 import type { LightSource } from './lampPosts'
+import { addBonfires } from './bonfires'
 
 export interface BuiltDoor {
   definition: MapDoorDefinition
@@ -39,6 +40,8 @@ export interface BuiltMap {
   theme: MapTheme
   /** Lampioni e luci fisse della mappa: le luci vere della partita si spostano sulle più vicine. */
   lightSources: LightSource[]
+  /** Fiamme dei falò da far tremolare (null senza falò). */
+  flames: THREE.Object3D | null
 }
 
 /**
@@ -415,6 +418,8 @@ export function buildMap(map: MapDefinition, lighting: MapLighting = DEFAULT_LIG
     tent: new THREE.MeshStandardMaterial({ color: 0x4d5040, roughness: 0.95, side: THREE.DoubleSide }),
     sandbags: new THREE.MeshStandardMaterial({ color: 0x7a6c52, roughness: 1 }),
   }
+  // Marmo grezzo: chiaro, con la grana del cemento.
+  const stoneMaterial = new THREE.MeshStandardMaterial({ color: 0xd8d4ca, map: wallMaps.map, normalMap: wallMaps.normalMap, roughness: 0.75 })
   const boxGeometry = new THREE.BoxGeometry(1, 1, 1)
   const transform = new THREE.Object3D()
   const covers: BuiltMap['covers'] = new Map()
@@ -426,6 +431,7 @@ export function buildMap(map: MapDefinition, lighting: MapLighting = DEFAULT_LIG
     { key: 'container', geometry: createCorrugatedContainerGeometry(), material: materials.container, pick: (d: MapObstacleDefinition) => d.style === 'container' },
     { key: 'tent', geometry: createTentGeometry(), material: kitMaterials.tent, pick: (d: MapObstacleDefinition) => d.style === 'tent' },
     { key: 'sandbags', geometry: createSandbagGeometry(), material: kitMaterials.sandbags, pick: (d: MapObstacleDefinition) => d.style === 'sandbags' },
+    { key: 'stone', geometry: createStoneBlockGeometry(), material: stoneMaterial, pick: (d: MapObstacleDefinition) => d.style === 'stone' },
   ] as const
   for (const kit of kitPieces) {
     const definitions = map.obstacles.filter(kit.pick)
@@ -580,6 +586,11 @@ export function buildMap(map: MapDefinition, lighting: MapLighting = DEFAULT_LIG
     wheelchair: new THREE.MeshStandardMaterial({ color: 0x2a2b2c, roughness: 0.6, metalness: 0.4 }),
     'iv-stand': new THREE.MeshStandardMaterial({ color: 0xa3a6a6, roughness: 0.4, metalness: 0.7 }),
     bed: new THREE.MeshStandardMaterial({ color: 0xa8a294, roughness: 0.85 }),
+    cart: new THREE.MeshStandardMaterial({ color: 0x5a4638, roughness: 0.8, metalness: 0.35 }),
+    cross: new THREE.MeshStandardMaterial({ color: 0x9c9a92, roughness: 0.9 }),
+    bench: new THREE.MeshStandardMaterial({ color: 0x5b4632, roughness: 0.85 }),
+    woodpile: new THREE.MeshStandardMaterial({ color: 0x6d5238, roughness: 0.95 }),
+    'cable-cabin': new THREE.MeshStandardMaterial({ color: 0x7a3a30, roughness: 0.6, metalness: 0.35 }),
   }
   for (const kind of PROP_KINDS) {
     const props = (map.props ?? []).filter((prop) => prop.kind === kind)
@@ -645,6 +656,8 @@ export function buildMap(map: MapDefinition, lighting: MapLighting = DEFAULT_LIG
 
   const lightSources: LightSource[] = []
   if (lighting.overcastSky) lightSources.push(...addLampPosts(group, map))
+  const bonfires = addBonfires(group, map.bonfires ?? [])
+  lightSources.push(...bonfires.lightSources)
   group.updateMatrixWorld(true)
   const lightPosition = new THREE.Vector3()
   group.traverse((object) => {
@@ -652,7 +665,7 @@ export function buildMap(map: MapDefinition, lighting: MapLighting = DEFAULT_LIG
     object.getWorldPosition(lightPosition)
     lightSources.push({ position: { x: lightPosition.x, y: lightPosition.y, z: lightPosition.z }, color: object.color.getHex(), intensity: object.intensity, distance: object.distance, decay: object.decay })
   })
-  return { group, obstacles, doors, ambient, weather, embers, covers, theme, lightSources }
+  return { group, obstacles, doors, ambient, weather, embers, covers, theme, lightSources, flames: bonfires.flames }
 }
 
 /** Lampioni: pali, lampade accese e pozze di luce a terra, tre InstancedMesh in tutto. */
