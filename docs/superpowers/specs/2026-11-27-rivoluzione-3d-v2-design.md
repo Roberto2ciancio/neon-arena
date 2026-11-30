@@ -18,9 +18,14 @@ Un FPS a zombie **horror realistico**, fluido a **60 FPS su Intel Iris Xe** (e m
 
 ## Hardware di riferimento (decisione dell'utente, 2026-11-30)
 
-Sostituisce l'Iris Xe in tutto il documento: **RTX 3060 Ti o 4060 Ti, processore medio, 16 GB di RAM DDR5 (meglio 32). Su questa macchina devono girare i preset medio e alto.** L'obiettivo di 60 FPS e p95 ≤ 20 ms vale qui; 1080p è il presupposto scelto da Claude, da confermare.
+Sostituisce l'Iris Xe in tutto il documento. Due riferimenti:
 
-Budget provvisori (stime, da misurare su una macchina vera): medio ≤ 1.000 draw call e 2 M triangoli; alto ≤ 1.500 e 4 M; texture in memoria ≤ 3 GB; post fino a 5 passaggi. Restano: numero di luci costante in partita, preriscaldamento degli shader, download contenuto.
+- **Preset alto:** Ryzen 7 7800X3D, RTX 3060 Ti o 4060 Ti, 16 GB DDR5 (meglio 32).
+- **Preset basso e medio:** Intel Core Ultra 5 di prima generazione (Meteor Lake). Interpretazione di Claude, da confermare: portatile con la sola grafica integrata Arc (tipo Ultra 5 125H).
+
+Obiettivo su entrambi: 60 FPS, p95 ≤ 20 ms; 1080p (presupposto di Claude, da confermare), con risoluzione dinamica ammessa su basso e medio.
+
+Budget provvisori (stime, da misurare su macchine vere): basso ≤ 300 draw call e 600 mila triangoli; medio ≤ 500 e 1 M; alto ≤ 2.000 e 4 M. Post: 1, 2, 5 passaggi. Texture in memoria sull'alto ≤ 3 GB. Restano: numero di luci costante in partita, preriscaldamento degli shader, download contenuto. Conseguenza: gli oggetti nuovi hanno più livelli di dettaglio, e luci e materiali costosi si accendono solo sull'alto.
 
 Il PC di sviluppo (Iris Xe) usa il preset basso per provare e misura solo le regressioni: non può confermare l'obiettivo.
 
