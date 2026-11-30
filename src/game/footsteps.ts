@@ -36,6 +36,7 @@ const OBSTACLE_SURFACES: Record<MapDefinition['obstacles'][number]['style'], Sur
   car: 'metal',
   crate: 'wood',
   barrel: 'metal',
+  belfry: 'concrete',
 }
 
 /**

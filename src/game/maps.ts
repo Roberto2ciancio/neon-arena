@@ -16,7 +16,7 @@ export interface MapObstacleDefinition {
   depth: number
   /** Rotazione sul centro (radianti, verso di `rotation.y`). */
   rotation?: number
-  style: 'cover' | 'wall' | 'pillar' | 'container' | 'car' | 'crate' | 'barrel' | 'tent' | 'sandbags' | 'stone'
+  style: 'cover' | 'wall' | 'pillar' | 'container' | 'car' | 'crate' | 'barrel' | 'tent' | 'sandbags' | 'stone' | 'belfry'
 }
 
 /** Oggetto di scena decorativo, senza collisione (barelle, letti...). */
@@ -86,6 +86,8 @@ export interface MapTheme {
   rimIntensity: number
   /** Colori del terreno (base e chiaro) per la texture procedurale. */
   ground: [string, string]
+  /** `village`: acciottolato e muri di pietra al posto di asfalto e cemento. */
+  surface?: 'village'
   weather: 'none' | 'rain' | 'drizzle' | 'dust' | 'spores'
   /** Colore delle particelle sospese nell'aria. */
   particles: number
@@ -810,11 +812,11 @@ export const OSPEDALE_SR: MapDefinition = {
 // ---------------------------------------------------------------------------
 
 const BORGO_BUILDINGS: BuildingDefinition[] = [
-  { id: 'chiesa', name: 'CHIESA', kind: 'building', x: 0, z: -14, width: 12, depth: 14, floors: 2, doors: ['south', 'north'], style: 'concrete', rotation: 0.14 },
-  { id: 'municipio', name: 'MUNICIPIO', kind: 'building', x: -18, z: -2, width: 10, depth: 12, floors: 2, doors: ['east', 'north'], style: 'brick', rotation: -0.3 },
-  { id: 'osteria', name: 'OSTERIA', kind: 'building', x: 18, z: 2, width: 10, depth: 10, floors: 2, doors: ['north', 'south'], style: 'brick', rotation: 0.42 },
-  { id: 'casa-sud', name: 'CASA TAMBURI', kind: 'building', x: -20, z: 20, width: 9, depth: 9, floors: 1, doors: ['north', 'east'], style: 'brick', rotation: 0.55 },
-  { id: 'casa-capocava', name: 'CASA DEL CAPOCAVA', kind: 'building', x: 20, z: 22, width: 9, depth: 8, floors: 1, doors: ['north'], style: 'brick', rotation: -0.38 },
+  { id: 'chiesa', name: 'CHIESA', kind: 'building', x: 0, z: -14, width: 12, depth: 14, floors: 2, doors: ['south', 'north'], style: 'masonry', roof: 'gable', rotation: 0.14 },
+  { id: 'municipio', name: 'MUNICIPIO', kind: 'building', x: -18, z: -2, width: 10, depth: 12, floors: 2, doors: ['east', 'north'], style: 'plaster', tint: 0xd9b27a, roof: 'gable', rotation: -0.3 },
+  { id: 'osteria', name: 'OSTERIA', kind: 'building', x: 18, z: 2, width: 10, depth: 10, floors: 2, doors: ['north', 'south'], style: 'plaster', tint: 0xc98a72, roof: 'gable', rotation: 0.42 },
+  { id: 'casa-sud', name: 'CASA TAMBURI', kind: 'building', x: -20, z: 20, width: 9, depth: 9, floors: 1, doors: ['north', 'east'], style: 'plaster', tint: 0xb9bba4, roof: 'gable', rotation: 0.55 },
+  { id: 'casa-capocava', name: 'CASA DEL CAPOCAVA', kind: 'building', x: 20, z: 22, width: 9, depth: 8, floors: 1, doors: ['north'], style: 'plaster', tint: 0xd8c489, roof: 'gable', rotation: -0.38 },
   { id: 'funivia', kind: 'tower', x: 26, z: -22, width: 10, depth: 8, floors: 1, doors: [], style: 'industrial', rotation: 0.25 },
   { id: 'magazzino', name: 'MAGAZZINO', kind: 'building', x: -26, z: -22, width: 12, depth: 10, floors: 1, doors: ['south', 'east'], style: 'industrial', rotation: -0.22 },
 ]
@@ -846,7 +848,7 @@ export const BORGO_CAVA: MapDefinition = {
   theme: {
     background: 0x090b10, fog: 0x1c222c, fogDensity: 0.012, skyTop: 0x06080d, skyHorizon: 0x232c3a, skyGlow: 0x5d6f8c,
     hemisphereSky: 0xb9c6da, hemisphereGround: 0x17140f, keyLight: 0xd6e2ff, keyIntensity: 2.9, rimLight: 0xffa15c, rimIntensity: 0.6,
-    ground: ['#2b2a28', '#434039'], weather: 'none', particles: 0xb8c2cf,
+    ground: ['#2b2a28', '#434039'], surface: 'village', weather: 'none', particles: 0xb8c2cf,
   },
   arenaLimit: 40,
   playerSpawn: { x: 0, z: 33 },
@@ -866,6 +868,8 @@ export const BORGO_CAVA: MapDefinition = {
     { id: 'barricade-east', x: 8, z: -2, width: 0.7, height: 1, depth: 3.4, style: 'sandbags', rotation: 0.35 },
     // Cimitero a ovest della chiesa: il muro curvo lascia un corridoio aperto alle due estremità.
     ...wallArc('cemetery-west', -4, -15, 9.2, 2.65, 3.6, 1.9),
+    // Campanile accanto alla chiesa: si vede da tutto il borgo.
+    { id: 'campanile', ...inBuilding(BORGO_BUILDINGS[0]!, 7.6, -17), width: 3, height: 17, depth: 3, rotation: 0.14, style: 'belfry' },
     // Vicoli: muri degli orti in curva attorno alle case.
     ...wallArc('garden-west', -20, 20, 8.5, -1.15, -0.4, 2.2),
     ...wallArc('garden-east', 20, 22, 8.5, 2.4, 3.6, 2.2),

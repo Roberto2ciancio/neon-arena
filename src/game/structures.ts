@@ -6,6 +6,7 @@
 
 import { createTurn, fromFootprint, turnPoint } from './orientation'
 import type { Turn } from './orientation'
+import { ATTIC_WALL, getRoofBoxes } from './roofs'
 
 export const FLOOR_HEIGHT = 3.2
 export const WALL_THICKNESS = 0.3
@@ -26,7 +27,7 @@ const RAILING_HEIGHT = 1.05
 const TOWER_STAIR_INSET = 0.5
 
 export type Side = 'north' | 'south' | 'east' | 'west'
-export type StructureStyle = 'concrete' | 'brick' | 'industrial' | 'glass'
+export type StructureStyle = 'concrete' | 'brick' | 'industrial' | 'glass' | 'plaster' | 'masonry'
 
 export interface BuildingDefinition {
   id: string
@@ -41,11 +42,15 @@ export interface BuildingDefinition {
   floors: number
   doors: readonly Side[]
   style: StructureStyle
+  /** Colore dell'intonaco (solo stile `plaster`). */
+  tint?: number
+  /** `gable`: falde in coppi, il piano del tetto diventa una soffitta. */
+  roof?: 'gable'
   /** Rotazione sul centro (radianti, verso di `rotation.y`); lati e misure restano quelli dell'edificio dritto. */
   rotation?: number
 }
 
-export type StructureBoxKind = 'wall' | 'floor' | 'stair' | 'parapet' | 'railing' | 'column' | 'roof-prop'
+export type StructureBoxKind = 'wall' | 'floor' | 'stair' | 'parapet' | 'railing' | 'column' | 'roof-prop' | 'roof' | 'gable'
 
 export interface StructureBox {
   id: string
@@ -54,6 +59,8 @@ export interface StructureBox {
   style: StructureStyle
   min: [number, number, number]
   max: [number, number, number]
+  /** Falda: verso di scivolamento nel sistema dritto. */
+  slope?: { x: number; z: number }
   /** Edificio ruotato: `min` e `max` sono nel sistema dritto. */
   turn?: Turn
 }
@@ -136,7 +143,7 @@ interface Rect {
 }
 
 export function getBuildingHeight(definition: BuildingDefinition): number {
-  return definition.floors * FLOOR_HEIGHT + (definition.kind === 'building' ? PARAPET_HEIGHT : RAILING_HEIGHT)
+  return definition.floors * FLOOR_HEIGHT + (definition.kind !== 'building' ? RAILING_HEIGHT : definition.roof === 'gable' ? ATTIC_WALL : PARAPET_HEIGHT)
 }
 
 export function expandStructures(definitions: readonly BuildingDefinition[]): ExpandedStructures {
@@ -211,6 +218,12 @@ function expandBuilding(definition: BuildingDefinition, out: ExpandedStructures)
     const isRoof = level === definition.floors
     if (tower) {
       if (level > 0) addPerimeter(definition, baseY, RAILING_HEIGHT, 'railing', push)
+    } else if (isRoof && definition.roof === 'gable') {
+      addPerimeter(definition, baseY, ATTIC_WALL, 'parapet', push)
+      for (const part of getRoofBoxes({ x: definition.x, z: definition.z, width: definition.width, depth: definition.depth, baseY })) {
+        push(part.kind, part.min, part.max)
+        if (part.slope) out.boxes[out.boxes.length - 1]!.slope = part.slope
+      }
     } else if (isRoof) {
       addPerimeter(definition, baseY, PARAPET_HEIGHT, 'parapet', push)
       const props = getRoofProps(definition, interior, stairs[level - 1]?.footprint)

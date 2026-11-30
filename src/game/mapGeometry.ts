@@ -59,7 +59,12 @@ function footprintSolid(definition: { id: string; x: number; z: number; width: n
 export function createStaticSolids(map: MapDefinition): CollisionObstacle[] {
   const solids: CollisionObstacle[] = map.obstacles.map(footprintSolid)
   for (const part of getMapStructures(map).boxes) {
-    solids.push(createSolid(part.id, ...part.min, ...part.max, part.turn))
+    const solid = createSolid(part.id, ...part.min, ...part.max, part.turn)
+    if (part.slope) {
+      const { x, z } = part.slope
+      solid.slope = part.turn ? { x: x * part.turn.cos + z * part.turn.sin, z: z * part.turn.cos - x * part.turn.sin } : part.slope
+    }
+    solids.push(solid)
   }
   // Il pavimento implicito scende nelle fosse del sottosuolo (solo per questa lista di solidi).
   setTerrainPits(solids, getMapUnderground(map).pits)

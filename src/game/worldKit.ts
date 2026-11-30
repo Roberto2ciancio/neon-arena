@@ -59,6 +59,17 @@ export function createDamagedWallGeometry(seed: number): THREE.BufferGeometry {
   return geometry
 }
 
+/** Trama presa dall'altezza: la cima scheggiata non deforma i filari di pietra. */
+export function alignWallUv(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
+  const position = geometry.getAttribute('position')
+  const normal = geometry.getAttribute('normal')
+  const uv = geometry.getAttribute('uv')
+  for (let index = 0; index < uv.count; index += 1) {
+    if (Math.abs(normal.getY(index)) < 0.5) uv.setY(index, position.getY(index))
+  }
+  return geometry
+}
+
 /** Container marittimo: scocca con nervature verticali sui lati lunghi (±z) e telaio agli spigoli. */
 export function createCorrugatedContainerGeometry(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = []

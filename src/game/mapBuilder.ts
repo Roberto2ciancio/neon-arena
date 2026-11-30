@@ -13,9 +13,12 @@ import { createIndustrialMaterialMaps } from './textures'
 import { addMapDetails } from './mapDetails'
 import { createEnvironmentModel } from './environmentAssets'
 import { getPhotographicMaterialMaps } from './textureAssets'
-import { addStructureMeshes, createSky, createSkyline } from './structureRendering'
+import { getProceduralMaps } from './proceduralSurfaces'
+import { addWeathering } from './weathering'
+import { addVillageDetails } from './villageDetails'
+import { addStructureMeshes, createSky, createSkyline, getVillageMaterials } from './structureRendering'
 import { createOvercastSky, createRuinedSkyline } from './ruinedSkyline'
-import { createCorrugatedContainerGeometry, createDamagedWallGeometry, createDebrisGeometry, createJerseyBarrierGeometry, createPropGeometry, createSandbagGeometry, createStoneBlockGeometry, createTentGeometry, DEBRIS_KINDS, kitTransform, placeDebris, PROP_KINDS } from './worldKit'
+import { alignWallUv, createCorrugatedContainerGeometry, createDamagedWallGeometry, createDebrisGeometry, createJerseyBarrierGeometry, createPropGeometry, createSandbagGeometry, createStoneBlockGeometry, createTentGeometry, DEBRIS_KINDS, kitTransform, placeDebris, PROP_KINDS } from './worldKit'
 import type { DebrisKind, PropKind } from './worldKit'
 import { createLampHeadGeometry, createLampPostGeometry, createLightPoolTexture, LAMP, lampHead, lampLightSources, placeLampPosts } from './lampPosts'
 import type { LightSource } from './lampPosts'
@@ -348,15 +351,17 @@ export function buildMap(map: MapDefinition, lighting: MapLighting = DEFAULT_LIG
   group.add(lighting.overcastSky ? createRuinedSkyline(map) : createSkyline(map))
 
   const groundSize = map.arenaLimit * 2 + 9
-  const groundMaps = getPhotographicMaterialMaps('asphalt', groundSize / 3.5) ?? createIndustrialMaterialMaps(theme.ground[0], theme.ground[1], map.arenaLimit / 1.6)
-  const wallMaps = getPhotographicMaterialMaps('concrete', 1.8) ?? createIndustrialMaterialMaps('#48535f', '#65717c', 2)
+  const village = theme.surface === 'village'
+  const groundMaps = village ? getProceduralMaps('cobble', groundSize / 2.8) : getPhotographicMaterialMaps('asphalt', groundSize / 3.5) ?? createIndustrialMaterialMaps(theme.ground[0], theme.ground[1], map.arenaLimit / 1.6)
+  const wallMaps = village ? getProceduralMaps('masonry', 1.01) : getPhotographicMaterialMaps('concrete', 1.8) ?? createIndustrialMaterialMaps('#48535f', '#65717c', 2)
   // Con la pioggia l'asfalto è bagnato: meno ruvido, riflette il cielo e le insegne.
   const wet = theme.weather === 'rain' || theme.weather === 'drizzle'
   const ground = new THREE.Mesh(
     createGroundGeometry(groundSize, underground.openings),
-    new THREE.MeshStandardMaterial({ color: 0x85898b, map: groundMaps.map, normalMap: groundMaps.normalMap, normalScale: new THREE.Vector2(0.8, 0.8), roughnessMap: groundMaps.roughnessMap, roughness: wet ? 0.42 : 0.9, metalness: wet ? 0.08 : 0, envMapIntensity: wet ? 1 : 0.65 }),
+    new THREE.MeshStandardMaterial({ color: village ? 0xc9c4ba : 0x85898b, map: groundMaps.map, normalMap: groundMaps.normalMap, normalScale: new THREE.Vector2(0.8, 0.8), roughnessMap: groundMaps.roughnessMap, roughness: wet ? 0.42 : 0.9, metalness: wet ? 0.08 : 0, envMapIntensity: wet ? 1 : 0.65 }),
   )
   ground.receiveShadow = true
+  if (village) addWeathering(ground.material, {})
   ground.rotation.x = -Math.PI / 2
   ground.position.y = -0.06
   group.add(ground)
@@ -380,10 +385,14 @@ export function buildMap(map: MapDefinition, lighting: MapLighting = DEFAULT_LIG
     mesh.receiveShadow = true
     group.add(mesh)
   }
-  const boundaryMaterial = new THREE.MeshStandardMaterial({ color: 0xbdbdb8, map: wallMaps.map, normalMap: wallMaps.normalMap, normalScale: new THREE.Vector2(0.65, 0.65), roughnessMap: wallMaps.roughnessMap, roughness: 0.9, metalness: 0.02 })
+  const boundaryMaps = village ? getProceduralMaps('masonry', 2.5) : wallMaps
+  if (village) for (const texture of Object.values(boundaryMaps)) texture.repeat.set(2.5, 1.4)
+  const boundaryMaterial = new THREE.MeshStandardMaterial({ color: 0xbdbdb8, map: boundaryMaps.map, normalMap: boundaryMaps.normalMap, normalScale: new THREE.Vector2(0.65, 0.65), roughnessMap: boundaryMaps.roughnessMap, roughness: 0.9, metalness: 0.02 })
+  if (village) addWeathering(boundaryMaterial, { damp: true })
   // Confine: tratti di muro scheggiato da 6 m (una draw call), girati a vicenda per non ripetersi.
   const boundary = map.arenaLimit + 1.3
   const wallGeometry = createDamagedWallGeometry(map.arenaLimit)
+  if (village) alignWallUv(wallGeometry)
   const pieces = Math.ceil((boundary * 2) / BOUNDARY_PIECE)
   const boundaryWall = new THREE.InstancedMesh(wallGeometry, boundaryMaterial, pieces * 4)
   boundaryWall.receiveShadow = true
@@ -569,6 +578,7 @@ export function buildMap(map: MapDefinition, lighting: MapLighting = DEFAULT_LIG
   }
 
   addStructureMeshes(group, map, getMapStructures(map))
+  if (village) addVillageDetails(group, map, getMapStructures(map), getVillageMaterials())
 
   for (const definition of map.doors) {
     const alongX = definition.width >= definition.depth

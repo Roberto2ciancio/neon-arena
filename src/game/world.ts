@@ -163,6 +163,18 @@ export function hasHeadroom(position: THREE.Vector3, radius: number, height: num
   return getCeilingHeight(position.x, position.z, position.y, radius, solids) >= position.y + height
 }
 
+/** Velocità (m/s) con cui si scivola giù da una falda. */
+const SLOPE_SLIDE = 5
+
+/** Verso della falda su cui poggia il corpo, o null. */
+function findSlope(position: THREE.Vector3, radius: number, solids: readonly CollisionObstacle[]): { x: number; z: number } | null {
+  const footprint = radius * 0.55
+  for (const solid of querySolids(solids, position.x - footprint, position.z - footprint, position.x + footprint, position.z + footprint)) {
+    if (solid.slope && Math.abs(solid.box.max.y - position.y) < 0.05 && overlapsFootprint(solid, position.x, position.z, footprint)) return solid.slope
+  }
+  return null
+}
+
 /**
  * Sposta un corpo: movimento orizzontale con collisioni, salita dei gradini, discesa
  * agganciata alle scale, gravità, soffitti e confini dell'arena.
@@ -187,6 +199,14 @@ export function moveBody(
     if (body.grounded) {
       const ground = getGroundHeight(position.x, position.z, position.y, radius, solids)
       if (ground > position.y) position.y = ground
+    }
+  }
+  if (body.grounded && position.y > STEP_HEIGHT) {
+    const slope = findSlope(position, radius, solids)
+    if (slope) {
+      position.x += slope.x * SLOPE_SLIDE * delta
+      position.z += slope.z * SLOPE_SLIDE * delta
+      resolveBodyCollisions(position, radius, height, solids)
     }
   }
   position.x = THREE.MathUtils.clamp(position.x, -arenaLimit, arenaLimit)

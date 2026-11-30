@@ -127,3 +127,9 @@ Storico delle attività su Neon Arena, spostato da `CLAUDE.md` il 2026-11-23 per
 - `orientation.ts` e `turn` facoltativo su solidi, piani e scatole: corpi, raggi, rimbalzi, percorsi, porte sfondate, corsa sui muri, minimappa TCT e grafica gestiscono qualsiasi angolo. Borgo: sette edifici ruotati, muri curvi (`wallArc`), piazza tonda.
 - **Verifiche:** 527 unit (mondo ruotato uguale a quello dritto); le altre 7 mappe identiche al commit precedente (impronte di solidi, piani, detriti, lampioni, percorso del benchmark); benchmark medio Iris Xe 59,7–60 FPS; E2E completa 38/38.
 - **Punti aperti:** terreno piatto, confine quadrato, gallerie dritte; minimappa TCT ruotata non vista a schermo; nessuna partita lunga giocata.
+
+## 2026-11-30 — Tetti, intonaci e materiali di Borgo Cava
+
+- `roofs.ts` (falde con soffitta percorribile, scivolamento su chi ci atterra), `villageDetails.ts` (coppi, timpani, comignoli, marcapiani, zoccoli, persiane, campanile), `proceduralSurfaces.ts` (intonaco, pietra, coppi, acciottolato generati), `weathering.ts` (usura sulla posizione nel mondo, mai ripetuta).
+- **Verifiche:** 540 unit; altre 7 mappe con dati invariati; E2E completa 38/38; Iris Xe, confronto alternato con la versione precedente su Borgo: FPS pari (59,2–59,8), avvio della mappa +0,4 s in basso e +1,1 s in medio.
+- **Punti aperti:** preset basso oltre le 300 draw call su più mappe (fino a 419, Borgo 329, già così prima); interni spogli; terreno piatto; pietra regolare; scivolamento dai tetti provato solo nei test.

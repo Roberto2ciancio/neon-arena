@@ -174,7 +174,8 @@ function addFacadeDetails(group: THREE.Group, map: MapDefinition): void {
   const pipes: InstanceTransform[] = []
   const vents: InstanceTransform[] = []
   for (const building of map.buildings) {
-    if (building.kind !== 'building') continue
+    // Le case di borgo hanno le loro finiture (villageDetails.ts).
+    if (building.kind !== 'building' || building.style === 'plaster' || building.style === 'masonry') continue
     const first = [boxes.length, pipes.length, vents.length] as const
     const height = getBuildingHeight(building)
     const frontZ = building.z + building.depth / 2

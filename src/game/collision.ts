@@ -10,6 +10,8 @@ export interface CollisionObstacle {
   /** Solido ruotato: `local` è la scatola dritta, `turn` la porta nel mondo. */
   turn?: Turn
   local?: THREE.Box3
+  /** Falda di un tetto: verso (nel mondo) in cui scivola chi ci sta sopra. */
+  slope?: { x: number; z: number }
 }
 
 export function createSolid(id: string, minX: number, minY: number, minZ: number, maxX: number, maxY: number, maxZ: number, turn?: Turn): CollisionObstacle {

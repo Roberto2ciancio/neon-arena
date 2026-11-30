@@ -6,12 +6,16 @@ import type { Turn } from './orientation'
 import type { ExpandedStructures, StructureBox, StructureStyle } from './structures'
 import { FLOOR_HEIGHT, getBuildingHeight, getDoorPoints } from './structures'
 import { getPhotographicMaterialMaps } from './textureAssets'
+import { getProceduralMaps } from './proceduralSurfaces'
+import { addWeathering } from './weathering'
+import { applyWorldUv, createGables } from './villageDetails'
+import type { VillageMaterials } from './villageDetails'
 import { getSkyTexture } from './skyAssets'
 
-type BoxLike = { min: readonly [number, number, number]; max: readonly [number, number, number]; turn?: Turn }
+type BoxLike = { tint?: number; min: readonly [number, number, number]; max: readonly [number, number, number]; turn?: Turn }
 
 /** Box con UV in metri (una ripetizione ogni `tile` metri) per texture senza stiramenti. */
-function createWorldBox(box: BoxLike, tile: number): THREE.BufferGeometry {
+function createWorldBox(box: BoxLike, tile: number, aligned = false): THREE.BufferGeometry {
   const width = box.max[0] - box.min[0]
   const height = box.max[1] - box.min[1]
   const depth = box.max[2] - box.min[2]
@@ -27,6 +31,7 @@ function createWorldBox(box: BoxLike, tile: number): THREE.BufferGeometry {
     }
   }
   geometry.translate((box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2)
+  if (aligned) applyWorldUv(geometry, tile)
   if (box.turn) {
     geometry.translate(-box.turn.x, 0, -box.turn.z)
     geometry.rotateY(box.turn.yaw)
@@ -35,9 +40,21 @@ function createWorldBox(box: BoxLike, tile: number): THREE.BufferGeometry {
   return geometry
 }
 
-function mergedMesh(boxes: readonly BoxLike[], material: THREE.Material, tile: number, shadows = true): THREE.Mesh | null {
+/** Colore uniforme nei vertici: edifici di tinte diverse nella stessa chiamata di disegno. */
+function paint(geometry: THREE.BufferGeometry, tint = 0xffffff): THREE.BufferGeometry {
+  const color = new THREE.Color(tint)
+  const values = new Float32Array(geometry.getAttribute('position').count * 3)
+  for (let index = 0; index < values.length; index += 3) color.toArray(values, index)
+  geometry.setAttribute('color', new THREE.BufferAttribute(values, 3))
+  return geometry
+}
+
+function mergedMesh(boxes: readonly BoxLike[], material: THREE.Material, tile: number, shadows = true, extra: readonly THREE.BufferGeometry[] = []): THREE.Mesh | null {
   if (boxes.length === 0) return null
-  const geometries = boxes.map((box) => createWorldBox(box, tile))
+  const facade = material === facadeCache.get('plaster') || material === facadeCache.get('masonry')
+  const geometries = boxes.map((box) => createWorldBox(box, tile, facade))
+  if (material.vertexColors) geometries.forEach((geometry, index) => paint(geometry, boxes[index]!.tint))
+  geometries.push(...extra)
   const merged = mergeGeometries(geometries, false)
   for (const geometry of geometries) geometry.dispose()
   if (!merged) return null
@@ -160,6 +177,10 @@ export function getStructureMaterial(style: StructureStyle | 'floor' | 'stair'):
       })
       material = new THREE.MeshStandardMaterial({ color: 0xa8b0b6, map, roughness: 0.85, metalness: 0.1 })
     }
+  } else if (style === 'plaster' || style === 'masonry') {
+    const maps = getProceduralMaps(style)
+    material = new THREE.MeshStandardMaterial({ color: style === 'plaster' ? 0xffffff : 0xd6d0c4, ...maps, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 1, metalness: 0, vertexColors: style === 'plaster' })
+    addWeathering(material, style === 'plaster' ? { damp: true, stones: getProceduralMaps('masonry').map } : { damp: true })
   } else if (style === 'stair') {
     material = new THREE.MeshStandardMaterial({ color: 0x59636a, roughness: 0.55, metalness: 0.7 })
   } else {
@@ -177,6 +198,19 @@ export function getStructureMaterial(style: StructureStyle | 'floor' | 'stair'):
   }
   facadeCache.set(style, material)
   return material
+}
+
+let roofTiles: THREE.MeshStandardMaterial | null = null
+let shutterWood: THREE.MeshStandardMaterial | null = null
+
+/** Materiali delle finiture dei borghi, condivisi fra le partite. */
+export function getVillageMaterials(): VillageMaterials {
+  if (!roofTiles) {
+    roofTiles = new THREE.MeshStandardMaterial({ color: 0xffffff, ...getProceduralMaps('tiles'), normalScale: new THREE.Vector2(1.2, 1.2), roughness: 1 })
+    addWeathering(roofTiles, {})
+  }
+  shutterWood ??= new THREE.MeshStandardMaterial({ color: 0x6b5a44, roughness: 0.9 })
+  return { tiles: roofTiles, stone: getStructureMaterial('masonry'), wood: shutterWood }
 }
 
 // ---------------------------------------------------------------------------
@@ -233,11 +267,12 @@ const SIGN_COLORS = ['#b7aa86', '#9ba7aa', '#b59468', '#989d91']
 
 /** Mesh di edifici e torri: muri, solai, scale, ringhiere, cornici, luci e insegne. */
 export function addStructureMeshes(group: THREE.Group, map: MapDefinition, structures: ExpandedStructures): void {
-  const byMaterial = new Map<THREE.Material, { boxes: StructureBox[]; tile: number; shadows: boolean }>()
+  const byMaterial = new Map<THREE.Material, { boxes: BoxLike[]; tile: number; shadows: boolean }>()
   const metal = new THREE.MeshStandardMaterial({ color: 0x2c353b, metalness: 0.85, roughness: 0.32 })
   const hazard = new THREE.MeshStandardMaterial({ color: 0x9a7a3c, emissive: 0x3a2508, emissiveIntensity: 0.08, metalness: 0.4, roughness: 0.7 })
   const roofUnit = new THREE.MeshStandardMaterial({ color: 0x77828a, metalness: 0.7, roughness: 0.4 })
-  const add = (material: THREE.Material, box: StructureBox, tile = 2, shadows = true): void => {
+  const tints = new Map(map.buildings.map((building) => [building.id, building.tint]))
+  const add = (material: THREE.Material, box: StructureBox & BoxLike, tile = 2, shadows = true): void => {
     const entry = byMaterial.get(material) ?? { boxes: [], tile, shadows }
     entry.boxes.push(box)
     byMaterial.set(material, entry)
@@ -246,7 +281,7 @@ export function addStructureMeshes(group: THREE.Group, map: MapDefinition, struc
     switch (box.kind) {
       case 'wall':
       case 'parapet':
-        add(getStructureMaterial(box.style), box, 2.4)
+        add(getStructureMaterial(box.style), { ...box, tint: tints.get(box.buildingId) }, 2.4)
         break
       case 'floor':
         add(getStructureMaterial('floor'), box, 3)
@@ -266,7 +301,13 @@ export function addStructureMeshes(group: THREE.Group, map: MapDefinition, struc
     }
   }
   for (const [material, entry] of byMaterial) {
-    const mesh = mergedMesh(entry.boxes, material, entry.tile, entry.shadows)
+    // I timpani dei tetti a falde si uniscono alla facciata del loro stile.
+    const gables = map.buildings.filter((building) => building.roof === 'gable' && getStructureMaterial(building.style) === material).flatMap((building) =>
+      createGables(building).map((geometry) => {
+        applyWorldUv(geometry, entry.tile)
+        return material.vertexColors ? paint(geometry, building.tint) : geometry
+      }))
+    const mesh = mergedMesh(entry.boxes, material, entry.tile, entry.shadows, gables)
     if (mesh) group.add(mesh)
   }
 
@@ -317,7 +358,7 @@ export function addStructureMeshes(group: THREE.Group, map: MapDefinition, struc
     const x1 = building.x + building.width / 2
     const z0 = building.z - building.depth / 2
     const z1 = building.z + building.depth / 2
-    if (building.kind === 'building') {
+    if (building.kind === 'building' && building.roof !== 'gable') {
       trims.push({ min: [x0 - 0.02, height - 0.08, z1 - 0.02], max: [x1 + 0.02, height, z1 + 0.04], turn })
       trims.push({ min: [x0 - 0.02, height - 0.08, z0 - 0.04], max: [x1 + 0.02, height, z0 + 0.02], turn })
     }
