@@ -1,5 +1,6 @@
 import type { UndergroundDefinition } from './underground'
 import { MYSTERY_BOX_COST } from './mysteryBox'
+import { fromFootprint } from './orientation'
 import { getDoorPoints, DOOR_OPENING } from './structures'
 import type { BuildingDefinition, Side } from './structures'
 import type { WeaponId } from './weapons'
@@ -13,6 +14,8 @@ export interface MapObstacleDefinition {
   width: number
   height: number
   depth: number
+  /** Rotazione sul centro (radianti, verso di `rotation.y`). */
+  rotation?: number
   style: 'cover' | 'wall' | 'pillar' | 'container' | 'car' | 'crate' | 'barrel' | 'tent' | 'sandbags' | 'stone'
 }
 
@@ -42,6 +45,7 @@ export interface MapDoorDefinition {
   height: number
   depth: number
   cost: number
+  rotation?: number
   /** Porta montata nell'ingresso di un edificio: blocca il relativo collegamento di navigazione. */
   building?: { id: string; side: Side }
   /** Cancello in cima a una scala del sottosuolo (indice dell'ingresso). */
@@ -147,7 +151,7 @@ export const STATION_COSTS: Record<PurchasableWeapon | 'ammo' | 'medkit' | 'box'
   medkit: 4,
 }
 
-function buildingDoor(id: string, building: BuildingDefinition, side: Side, cost: number): MapDoorDefinition {
+export function buildingDoor(id: string, building: BuildingDefinition, side: Side, cost: number): MapDoorDefinition {
   const { center } = getDoorPoints(building, side)
   const alongX = side === 'north' || side === 'south'
   return {
@@ -158,6 +162,7 @@ function buildingDoor(id: string, building: BuildingDefinition, side: Side, cost
     depth: alongX ? 0.36 : DOOR_OPENING.width,
     height: DOOR_OPENING.height,
     cost,
+    ...(building.rotation ? { rotation: building.rotation } : {}),
     building: { id: building.id, side },
   }
 }
@@ -204,6 +209,23 @@ function barrels(id: string, x: number, z: number): MapObstacleDefinition[] {
     { id: `${id}-b`, x: x + 0.75, z: z + 0.15, width: 0.7, height: 1, depth: 0.7, style: 'barrel' },
     { id: `${id}-c`, x: x + 0.35, z: z - 0.65, width: 0.7, height: 1, depth: 0.7, style: 'barrel' },
   ]
+}
+
+/** Muro curvo: tratti dritti in fila lungo un arco (angoli da x verso z, in radianti). */
+function wallArc(id: string, x: number, z: number, radius: number, from: number, to: number, height: number, style: MapObstacleDefinition['style'] = 'wall'): MapObstacleDefinition[] {
+  const pieces = Math.max(2, Math.round((radius * (to - from)) / 1.8))
+  const step = (to - from) / pieces
+  // Corda del tratto, allungata quanto basta a chiudere lo spigolo esterno fra due tratti.
+  const width = 2 * radius * Math.sin(step / 2) + 0.4 * Math.tan(step / 2)
+  return Array.from({ length: pieces }, (_, index) => {
+    const angle = from + step * (index + 0.5)
+    return { id: `${id}-${index}`, x: x + radius * Math.cos(angle), z: z + radius * Math.sin(angle), width, height, depth: 0.4, style, rotation: Math.atan2(-Math.cos(angle), -Math.sin(angle)) }
+  })
+}
+
+/** Posizione pensata per l'edificio dritto, portata con lui quando è ruotato. */
+function inBuilding(building: BuildingDefinition, x: number, z: number): { x: number; z: number } {
+  return fromFootprint(building, x - building.x, z - building.z)
 }
 
 function cornerPillars(distance: number, height: number): MapObstacleDefinition[] {
@@ -788,13 +810,13 @@ export const OSPEDALE_SR: MapDefinition = {
 // ---------------------------------------------------------------------------
 
 const BORGO_BUILDINGS: BuildingDefinition[] = [
-  { id: 'chiesa', name: 'CHIESA', kind: 'building', x: 0, z: -14, width: 12, depth: 14, floors: 2, doors: ['south', 'north'], style: 'concrete' },
-  { id: 'municipio', name: 'MUNICIPIO', kind: 'building', x: -18, z: -2, width: 10, depth: 12, floors: 2, doors: ['east', 'north'], style: 'brick' },
-  { id: 'osteria', name: 'OSTERIA', kind: 'building', x: 18, z: 2, width: 10, depth: 10, floors: 2, doors: ['north', 'south'], style: 'brick' },
-  { id: 'casa-sud', name: 'CASA TAMBURI', kind: 'building', x: -20, z: 20, width: 9, depth: 9, floors: 1, doors: ['north', 'east'], style: 'brick' },
-  { id: 'casa-capocava', name: 'CASA DEL CAPOCAVA', kind: 'building', x: 20, z: 22, width: 9, depth: 8, floors: 1, doors: ['north'], style: 'brick' },
-  { id: 'funivia', kind: 'tower', x: 26, z: -22, width: 10, depth: 8, floors: 1, doors: [], style: 'industrial' },
-  { id: 'magazzino', name: 'MAGAZZINO', kind: 'building', x: -26, z: -22, width: 12, depth: 10, floors: 1, doors: ['south', 'east'], style: 'industrial' },
+  { id: 'chiesa', name: 'CHIESA', kind: 'building', x: 0, z: -14, width: 12, depth: 14, floors: 2, doors: ['south', 'north'], style: 'concrete', rotation: 0.14 },
+  { id: 'municipio', name: 'MUNICIPIO', kind: 'building', x: -18, z: -2, width: 10, depth: 12, floors: 2, doors: ['east', 'north'], style: 'brick', rotation: -0.3 },
+  { id: 'osteria', name: 'OSTERIA', kind: 'building', x: 18, z: 2, width: 10, depth: 10, floors: 2, doors: ['north', 'south'], style: 'brick', rotation: 0.42 },
+  { id: 'casa-sud', name: 'CASA TAMBURI', kind: 'building', x: -20, z: 20, width: 9, depth: 9, floors: 1, doors: ['north', 'east'], style: 'brick', rotation: 0.55 },
+  { id: 'casa-capocava', name: 'CASA DEL CAPOCAVA', kind: 'building', x: 20, z: 22, width: 9, depth: 8, floors: 1, doors: ['north'], style: 'brick', rotation: -0.38 },
+  { id: 'funivia', kind: 'tower', x: 26, z: -22, width: 10, depth: 8, floors: 1, doors: [], style: 'industrial', rotation: 0.25 },
+  { id: 'magazzino', name: 'MAGAZZINO', kind: 'building', x: -26, z: -22, width: 12, depth: 10, floors: 1, doors: ['south', 'east'], style: 'industrial', rotation: -0.22 },
 ]
 
 /** Galleria sotto il piazzale: rampe a ovest e a sud, quella est è chiusa da un cancello. */
@@ -839,31 +861,34 @@ export const BORGO_CAVA: MapDefinition = {
   ],
   obstacles: [
     // Piazza: fontana di marmo asciutta, barricata dei paesani verso la chiesa.
-    { id: 'fountain', x: 0, z: 8, width: 3.2, height: 1, depth: 3.2, style: 'stone' },
-    { id: 'barricade-west', x: -9, z: 2, width: 3.4, height: 1, depth: 0.7, style: 'sandbags' },
-    { id: 'barricade-east', x: 8, z: -2, width: 0.7, height: 1, depth: 3.4, style: 'sandbags' },
-    // Cimitero a ovest della chiesa, chiuso dal muro a ponente: un corridoio aperto alle due estremità.
-    { id: 'cemetery-west', x: -13, z: -15, width: 0.4, height: 1.9, depth: 9, style: 'wall' },
-    // Vicoli: muri degli orti che stringono il passaggio fra le case.
-    { id: 'garden-west', x: -14, z: 15.2, width: 0.4, height: 2.2, depth: 4, style: 'wall' },
-    { id: 'garden-east', x: 12.5, z: 22, width: 0.4, height: 2.2, depth: 8, style: 'wall' },
-    { id: 'lane-east', x: 27, z: -4, width: 5, height: 2.2, depth: 0.4, style: 'wall' },
-    { id: 'lane-west', x: -28, z: 7, width: 5, height: 2.2, depth: 0.4, style: 'wall' },
+    { id: 'fountain', x: 0, z: 8, width: 3.2, height: 1, depth: 3.2, style: 'stone', rotation: 0.7854 },
+    { id: 'barricade-west', x: -9, z: 2, width: 3.4, height: 1, depth: 0.7, style: 'sandbags', rotation: 0.5 },
+    { id: 'barricade-east', x: 8, z: -2, width: 0.7, height: 1, depth: 3.4, style: 'sandbags', rotation: 0.35 },
+    // Cimitero a ovest della chiesa: il muro curvo lascia un corridoio aperto alle due estremità.
+    ...wallArc('cemetery-west', -4, -15, 9.2, 2.65, 3.6, 1.9),
+    // Vicoli: muri degli orti in curva attorno alle case.
+    ...wallArc('garden-west', -20, 20, 8.5, -1.15, -0.4, 2.2),
+    ...wallArc('garden-east', 20, 22, 8.5, 2.4, 3.6, 2.2),
+    ...wallArc('lane-east', 18, 2, 11, -0.75, -0.25, 2.2),
+    ...wallArc('lane-west', -18, -2, 11.5, 1.9, 2.5, 2.2),
+    // Muretto di pietra attorno alla piazza tonda.
+    ...wallArc('square-east', 0, 8, 9.5, 0.25, 1, 0.9, 'stone'),
+    ...wallArc('square-west', 0, 8, 9.5, 2.2, 2.9, 0.9, 'stone'),
     // Piazzale di cava: blocchi di marmo pronti per la discesa a valle.
-    { id: 'marble-a', x: -16, z: -27, width: 2.6, height: 1.6, depth: 1.8, style: 'stone' },
-    { id: 'marble-b', x: 16, z: -31, width: 2.4, height: 1.5, depth: 2.4, style: 'stone' },
-    { id: 'marble-c', x: 18.2, z: -33.4, width: 1.8, height: 1, depth: 2.2, style: 'stone' },
-    { id: 'marble-d', x: 10, z: -23, width: 3, height: 1.9, depth: 1.8, style: 'stone' },
-    { id: 'marble-e', x: 30, z: -34, width: 3.2, height: 2.2, depth: 2, style: 'stone' },
-    { id: 'marble-f', x: 31, z: -10, width: 2, height: 1.2, depth: 2.6, style: 'stone' },
+    { id: 'marble-a', x: -16, z: -27, width: 2.6, height: 1.6, depth: 1.8, style: 'stone', rotation: 0.4 },
+    { id: 'marble-b', x: 16, z: -31, width: 2.4, height: 1.5, depth: 2.4, style: 'stone', rotation: -0.6 },
+    { id: 'marble-c', x: 18.2, z: -33.4, width: 1.8, height: 1, depth: 2.2, style: 'stone', rotation: 0.9 },
+    { id: 'marble-d', x: 10, z: -23, width: 3, height: 1.9, depth: 1.8, style: 'stone', rotation: -0.3 },
+    { id: 'marble-e', x: 30, z: -34, width: 3.2, height: 2.2, depth: 2, style: 'stone', rotation: 0.25 },
+    { id: 'marble-f', x: 31, z: -10, width: 2, height: 1.2, depth: 2.6, style: 'stone', rotation: -0.45 },
     // Strada d'accesso: pullman dei malati e auto abbandonate.
-    { id: 'bus', x: 10, z: 32, width: 8, height: 2.8, depth: 2.6, style: 'container' },
-    { id: 'car-square', x: -10, z: 13, width: 2.2, height: 1.5, depth: 4.6, style: 'car' },
-    { id: 'car-road', x: -9, z: 32, width: 4.6, height: 1.5, depth: 2.2, style: 'car' },
-    { id: 'barrier-west', x: -27, z: 28, width: 4, height: 1, depth: 0.6, style: 'cover' },
-    { id: 'barrier-east', x: 31, z: 22, width: 0.6, height: 1, depth: 4, style: 'cover' },
+    { id: 'bus', x: 10, z: 32, width: 8, height: 2.8, depth: 2.6, style: 'container', rotation: -0.25 },
+    { id: 'car-square', x: -12.5, z: 11, width: 2.2, height: 1.5, depth: 4.6, style: 'car', rotation: 0.5 },
+    { id: 'car-road', x: -9, z: 32, width: 4.6, height: 1.5, depth: 2.2, style: 'car', rotation: 0.35 },
+    { id: 'barrier-west', x: -27, z: 28, width: 4, height: 1, depth: 0.6, style: 'cover', rotation: -0.4 },
+    { id: 'barrier-east', x: 31, z: 22, width: 0.6, height: 1, depth: 4, style: 'cover', rotation: 0.3 },
     ...crateStack('crates-osteria', 13, 9.5),
-    ...crateStack('crates-magazzino', -17, -20, false),
+    ...crateStack('crates-magazzino', -15.5, -18, false),
     ...barrels('barrels-generator', 33, 12),
     ...barrels('barrels-funivia', 19, -20),
     ...cornerPillars(38, 7),
@@ -876,13 +901,13 @@ export const BORGO_CAVA: MapDefinition = {
   stations: [
     weapon('station-road', 'smg-9', 4, 0, 28),
     weapon('station-square', 'r-44', -4, 0, 5),
-    weapon('station-chiesa', 'dmr-3', 3, 0, -18),
-    weapon('station-municipio', 'ap-18', -16, 0, -5),
-    weapon('station-osteria', 'sg-6', 20, 0, 5),
-    weapon('station-casa-sud', 'vx-45', -18, 0, 22),
+    { ...weapon('station-chiesa', 'dmr-3', 3, 0, -18), ...inBuilding(BORGO_BUILDINGS[0]!, 3, -18) },
+    { ...weapon('station-municipio', 'ap-18', -16, 0, -5), ...inBuilding(BORGO_BUILDINGS[1]!, -16, -5) },
+    { ...weapon('station-osteria', 'sg-6', 20, 0, 5), ...inBuilding(BORGO_BUILDINGS[2]!, 20, 5) },
+    { ...weapon('station-casa-sud', 'vx-45', -18, 0, 22), ...inBuilding(BORGO_BUILDINGS[3]!, -18, 22) },
     weapon('station-funivia', 'lmg-75', 22, 0, -15),
     weapon('station-galleria', 'ak-74r', -4, -4.2, -30),
-    { ...weapon('station-vault', 'br-3', 22, 0, 24), premium: true },
+    { ...weapon('station-vault', 'br-3', 22, 0, 24), ...inBuilding(BORGO_BUILDINGS[4]!, 22, 24), premium: true },
     { id: 'station-box', kind: 'box', x: 4, y: -4.2, z: -36, cost: STATION_COSTS.box },
     { id: 'station-ammo', kind: 'ammo', x: -9, y: 0, z: -4, cost: STATION_COSTS.ammo },
     { id: 'station-medkit', kind: 'medkit', x: 10, y: 0, z: 14, cost: STATION_COSTS.medkit },
@@ -893,20 +918,20 @@ export const BORGO_CAVA: MapDefinition = {
     prop('cross', -9.7, -13, 0.1),
     // Piazza e falò: panche e legna.
     prop('bench', -4, 8, 1.57), prop('bench', 4.2, 9, -1.57), prop('bench', 5, 5.9, 3.14), prop('bench', -5.2, 24.4, 1.4), prop('woodpile', -5, 27, 0.2),
-    prop('woodpile', 12, 3, 1.57), prop('woodpile', -18, 13.4, 0), prop('woodpile', 25.5, 17, 1.2),
+    prop('woodpile', 11.3, 2.4, 1.9), prop('woodpile', -18, 13.4, 0), prop('woodpile', 25.5, 17, 1.2),
     // Chiesa: panche spostate.
-    prop('bench', -1, -16, 3.14), prop('bench', -1, -17.6, 3.14), prop('bench', 2.6, -12, 0.5),
+    { ...prop('bench', -1, -16, 3.14), ...inBuilding(BORGO_BUILDINGS[0]!, -1, -16), rotation: 3.28 }, { ...prop('bench', -1, -17.6, 3.14), ...inBuilding(BORGO_BUILDINGS[0]!, -1, -17.6), rotation: 3.28 }, { ...prop('bench', 2.6, -12, 0.5), ...inBuilding(BORGO_BUILDINGS[0]!, 2.6, -12), rotation: 0.64 },
     // Cava: carrelli fuori e in galleria.
     prop('cart', -18.5, -30, 0.4), prop('cart', 16, -26.6, 1.2), prop('cart', 12.5, -19.5, -0.3),
     prop('cart', -8, -36, 0, -4.2), prop('cart', 5.5, -29.4, 0.1, -4.2),
     // Funivia: la cabina ferma accanto alla piattaforma.
-    prop('cable-cabin', 26, -28, 1.5708, 3.3),
+    { ...prop('cable-cabin', 26, -28, 1.5708, 3.3), ...inBuilding(BORGO_BUILDINGS[5]!, 26, -28), rotation: 1.5708 + 0.25 },
   ],
   quest: [
-    { id: 'registro-parrocchiale', x: 3, y: 3.2, z: -17 },
+    { id: 'registro-parrocchiale', y: 3.2, ...inBuilding(BORGO_BUILDINGS[0]!, 3, -17) },
     { id: 'tomba-fondatore', x: -10.5, y: 0, z: -16.8 },
     { id: 'carrello-galleria', x: -8, y: -4.2, z: -34.8 },
-    { id: 'cabina-funivia', x: 26, y: 3.2, z: -24 },
+    { id: 'cabina-funivia', y: 3.2, ...inBuilding(BORGO_BUILDINGS[5]!, 26, -24) },
   ],
 }
 

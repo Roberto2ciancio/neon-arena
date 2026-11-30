@@ -1,3 +1,4 @@
+import { isOutsideFootprint } from './orientation'
 import { describe, expect, it } from 'vitest'
 import { createNavigation, getMapUnderground } from './mapGeometry'
 import { MAPS } from './maps'
@@ -59,7 +60,7 @@ describe('mappe nuove della tappa 4', () => {
       const spots = [...map.stations, ...map.doors, map.extraction, map.playerSpawn, ...(map.generator ? [map.generator] : [])]
       for (const prop of map.props ?? []) {
         for (const spot of spots) expect(Math.hypot(prop.x - spot.x, prop.z - spot.z), `${prop.kind} su ${'id' in spot ? spot.id : 'punto'}`).toBeGreaterThanOrEqual(1.4)
-        for (const box of map.obstacles) expect(Math.abs(prop.x - box.x) < box.width / 2 + 0.2 && Math.abs(prop.z - box.z) < box.depth / 2 + 0.2 && (prop.y ?? 0) >= 0 && (prop.y ?? 0) < box.height, `${prop.kind} dentro ${box.id}`).toBe(false)
+        for (const box of map.obstacles) expect(!isOutsideFootprint(box, prop.x, prop.z, 0.2) && (prop.y ?? 0) >= 0 && (prop.y ?? 0) < box.height, `${prop.kind} dentro ${box.id}`).toBe(false)
         for (const o of openings) expect(prop.x > o.minX - 0.5 && prop.x < o.maxX + 0.5 && prop.z > o.minZ - 0.5 && prop.z < o.maxZ + 0.5).toBe(false)
       }
     }

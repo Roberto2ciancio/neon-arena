@@ -1,12 +1,14 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { MapDefinition } from './maps'
+import { createTurn } from './orientation'
+import type { Turn } from './orientation'
 import type { ExpandedStructures, StructureBox, StructureStyle } from './structures'
 import { FLOOR_HEIGHT, getBuildingHeight, getDoorPoints } from './structures'
 import { getPhotographicMaterialMaps } from './textureAssets'
 import { getSkyTexture } from './skyAssets'
 
-type BoxLike = { min: readonly [number, number, number]; max: readonly [number, number, number] }
+type BoxLike = { min: readonly [number, number, number]; max: readonly [number, number, number]; turn?: Turn }
 
 /** Box con UV in metri (una ripetizione ogni `tile` metri) per texture senza stiramenti. */
 function createWorldBox(box: BoxLike, tile: number): THREE.BufferGeometry {
@@ -25,6 +27,11 @@ function createWorldBox(box: BoxLike, tile: number): THREE.BufferGeometry {
     }
   }
   geometry.translate((box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2)
+  if (box.turn) {
+    geometry.translate(-box.turn.x, 0, -box.turn.z)
+    geometry.rotateY(box.turn.yaw)
+    geometry.translate(box.turn.x, 0, box.turn.z)
+  }
   return geometry
 }
 
@@ -270,6 +277,7 @@ export function addStructureMeshes(group: THREE.Group, map: MapDefinition, struc
     const halfH = window.height / 2
     const t = 0.06
     const depth = 0.38
+    const firstFrame = frames.length
     if (window.axis === 'x') {
       frames.push({ min: [window.x - halfW, window.y - halfH - t, window.z - depth / 2], max: [window.x + halfW, window.y - halfH + 0.02, window.z + depth / 2] })
       frames.push({ min: [window.x - halfW, window.y + halfH - 0.02, window.z - depth / 2], max: [window.x + halfW, window.y + halfH + t, window.z + depth / 2] })
@@ -281,6 +289,7 @@ export function addStructureMeshes(group: THREE.Group, map: MapDefinition, struc
       frames.push({ min: [window.x - depth / 2, window.y - halfH, window.z - halfW - t], max: [window.x + depth / 2, window.y + halfH, window.z - halfW + 0.02] })
       frames.push({ min: [window.x - depth / 2, window.y - halfH, window.z + halfW - 0.02], max: [window.x + depth / 2, window.y + halfH, window.z + halfW + t] })
     }
+    if (window.turn) for (const frame of frames.slice(firstFrame)) frame.turn = window.turn
   }
   const frameMesh = mergedMesh(frames, metal, 1, false)
   if (frameMesh) group.add(frameMesh)
@@ -289,7 +298,7 @@ export function addStructureMeshes(group: THREE.Group, map: MapDefinition, struc
   const panels: BoxLike[] = []
   const lit = new Set<string>()
   for (const light of structures.lights) {
-    panels.push({ min: [light.x - 1.2, light.y + 0.12, light.z - 0.12], max: [light.x + 1.2, light.y + 0.17, light.z + 0.12] })
+    panels.push({ min: [light.x - 1.2, light.y + 0.12, light.z - 0.12], max: [light.x + 1.2, light.y + 0.17, light.z + 0.12], turn: createTurn(light.x, light.z, light.rotation) })
     if (lit.has(light.buildingId)) continue
     lit.add(light.buildingId)
     const point = new THREE.PointLight(0xffe2b8, 10, 9, 1.8)
@@ -303,13 +312,14 @@ export function addStructureMeshes(group: THREE.Group, map: MapDefinition, struc
   const trims: BoxLike[] = []
   map.buildings.forEach((building, index) => {
     const height = getBuildingHeight(building)
+    const turn = createTurn(building.x, building.z, building.rotation)
     const x0 = building.x - building.width / 2
     const x1 = building.x + building.width / 2
     const z0 = building.z - building.depth / 2
     const z1 = building.z + building.depth / 2
     if (building.kind === 'building') {
-      trims.push({ min: [x0 - 0.02, height - 0.08, z1 - 0.02], max: [x1 + 0.02, height, z1 + 0.04] })
-      trims.push({ min: [x0 - 0.02, height - 0.08, z0 - 0.04], max: [x1 + 0.02, height, z0 + 0.02] })
+      trims.push({ min: [x0 - 0.02, height - 0.08, z1 - 0.02], max: [x1 + 0.02, height, z1 + 0.04], turn })
+      trims.push({ min: [x0 - 0.02, height - 0.08, z0 - 0.04], max: [x1 + 0.02, height, z0 + 0.02], turn })
     }
     if (!building.name || building.kind !== 'building') return
     const side = building.doors[0] ?? 'south'
@@ -326,6 +336,13 @@ export function addStructureMeshes(group: THREE.Group, map: MapDefinition, struc
     if (side === 'north') { sign.position.set(center.x, y, center.z - offset); sign.rotation.y = Math.PI }
     if (side === 'east') { sign.position.set(center.x + offset, y, center.z); sign.rotation.y = Math.PI / 2 }
     if (side === 'west') { sign.position.set(center.x - offset, y, center.z); sign.rotation.y = -Math.PI / 2 }
+    if (turn) {
+      // Davanti alla porta, sporgendo lungo la facciata ruotata.
+      const outX = side === 'east' ? offset : side === 'west' ? -offset : 0
+      const outZ = side === 'south' ? offset : side === 'north' ? -offset : 0
+      sign.position.set(center.x + outX * turn.cos + outZ * turn.sin, y, center.z - outX * turn.sin + outZ * turn.cos)
+      sign.rotation.y += turn.yaw
+    }
     group.add(sign)
   })
   const trimMesh = mergedMesh(trims, new THREE.MeshStandardMaterial({ color: 0x8e8b7e, metalness: 0.6, roughness: 0.46 }), 1, false)

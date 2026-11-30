@@ -1,4 +1,6 @@
 import * as THREE from 'three'
+import { fromFootprint } from './orientation'
+import type { Footprint } from './orientation'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import type { MapDefinition } from './maps'
 import { getBuildingHeight } from './structures'
@@ -124,10 +126,21 @@ function addSign(group: THREE.Group, map: MapDefinition): void {
   group.add(sign)
 }
 
+/** Ruota con il suo edificio o ostacolo i pezzi aggiunti da `first` in poi. */
+function turnInstances(transforms: InstanceTransform[], first: number, footprint: Footprint): void {
+  if (!footprint.rotation) return
+  for (const entry of transforms.slice(first)) {
+    const spot = fromFootprint(footprint, entry.position[0] - footprint.x, entry.position[2] - footprint.z)
+    entry.position = [spot.x, entry.position[1], spot.z]
+    entry.rotation = [0, footprint.rotation, 0]
+  }
+}
+
 function addContainerDetails(group: THREE.Group, map: MapDefinition): void {
   const ribs: InstanceTransform[] = []
   for (const obstacle of map.obstacles) {
     if (obstacle.style !== 'container') continue
+    const firstRib = ribs.length
     const alongZ = obstacle.depth >= obstacle.width
     const length = alongZ ? obstacle.depth : obstacle.width
     const width = alongZ ? obstacle.width : obstacle.depth
@@ -151,6 +164,7 @@ function addContainerDetails(group: THREE.Group, map: MapDefinition): void {
         ? { position: [obstacle.x + offset * width, obstacle.height / 2, obstacle.z + side * (length / 2 + 0.04)], scale: [0.035, obstacle.height * 0.82, 0.055] }
         : { position: [obstacle.x + side * (length / 2 + 0.04), obstacle.height / 2, obstacle.z + offset * width], scale: [0.055, obstacle.height * 0.82, 0.035] })
     }
+    turnInstances(ribs, firstRib, obstacle)
   }
   addInstances(group, new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x4b504e, metalness: 0.62, roughness: 0.58 }), ribs)
 }
@@ -161,6 +175,7 @@ function addFacadeDetails(group: THREE.Group, map: MapDefinition): void {
   const vents: InstanceTransform[] = []
   for (const building of map.buildings) {
     if (building.kind !== 'building') continue
+    const first = [boxes.length, pipes.length, vents.length] as const
     const height = getBuildingHeight(building)
     const frontZ = building.z + building.depth / 2
     const pipeX = building.x - building.width / 2 + 0.24
@@ -171,6 +186,9 @@ function addFacadeDetails(group: THREE.Group, map: MapDefinition): void {
     boxes.push({ position: [unitX, unitY, frontZ + 0.24], scale: [0.86, 0.52, 0.38] })
     for (let index = 0; index < 6; index += 1) vents.push({ position: [unitX, unitY - 0.18 + index * 0.07, frontZ + 0.445], scale: [0.68, 0.025, 0.025] })
     boxes.push({ position: [building.x, 0.32, frontZ + 0.1], scale: [building.width * 0.72, 0.08, 0.12] })
+    turnInstances(boxes, first[0], building)
+    turnInstances(pipes, first[1], building)
+    turnInstances(vents, first[2], building)
   }
   const metal = new THREE.MeshStandardMaterial({ color: 0x454b4b, metalness: 0.68, roughness: 0.5 })
   const painted = new THREE.MeshStandardMaterial({ color: 0x898b82, metalness: 0.28, roughness: 0.72 })

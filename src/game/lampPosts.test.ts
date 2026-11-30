@@ -1,3 +1,4 @@
+import { isOutsideFootprint } from './orientation'
 import { describe, expect, it } from 'vitest'
 import { MAPS } from './maps'
 import { getMapUnderground } from './mapGeometry'
@@ -27,7 +28,7 @@ describe('lampioni', () => {
         expect(Math.abs(lamp.z)).toBeLessThan(map.arenaLimit - 1.5)
         for (const spot of keepClear) expect(distance(lamp, spot), `${map.id}: lampione su ${'id' in spot ? spot.id : 'punto'}`).toBeGreaterThanOrEqual(LAMP.clearance)
         for (const box of [...map.obstacles, ...map.buildings]) {
-          const inside = Math.abs(lamp.x - box.x) < box.width / 2 + 0.5 && Math.abs(lamp.z - box.z) < box.depth / 2 + 0.5
+          const inside = !isOutsideFootprint(box, lamp.x, lamp.z, 0.5)
           expect(inside, `${map.id}: lampione dentro ${box.id}`).toBe(false)
         }
         for (const o of openings) expect(lamp.x > o.minX - 1 && lamp.x < o.maxX + 1 && lamp.z > o.minZ - 1 && lamp.z < o.maxZ + 1).toBe(false)

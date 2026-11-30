@@ -1,6 +1,7 @@
 import { DEFAULT_THEME } from './maps'
 import type { MapTheme } from './maps'
 import * as THREE from 'three'
+import { fromFootprint } from './orientation'
 import { addLightShafts, createEmbers, EMBER_HEIGHT } from './atmosphere'
 import { COVER } from './enemyTactics'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
@@ -461,7 +462,8 @@ export function buildMap(map: MapDefinition, lighting: MapLighting = DEFAULT_LIG
       const length = alongZ ? definition.depth : definition.width
       for (let bar = 0; bar < 3; bar += 1) {
         const offset = (bar - 1) * length * 0.3 + Math.sin(wallIndex * 12.9 + bar * 4.1) * length * 0.08
-        transform.position.set(definition.x + (alongZ ? 0 : offset), definition.height - 0.08, definition.z + (alongZ ? offset : 0))
+        const spot = fromFootprint(definition, alongZ ? 0 : offset, alongZ ? offset : 0)
+        transform.position.set(spot.x, definition.height - 0.08, spot.z)
         transform.rotation.set(Math.sin(wallIndex + bar) * 0.25, 0, Math.cos(wallIndex * 3 + bar) * 0.25)
         transform.scale.set(1, 0.25 + Math.abs(Math.sin(wallIndex * 7 + bar * 3)) * 0.45, 1)
         transform.updateMatrix()
@@ -478,6 +480,7 @@ export function buildMap(map: MapDefinition, lighting: MapLighting = DEFAULT_LIG
     const model = createEnvironmentModel('wooden_military_crate', new THREE.Vector3(definition.width, definition.height, definition.depth)) ?? new THREE.Mesh(boxGeometry, crateFallback)
     if (model instanceof THREE.Mesh) model.scale.set(definition.width, definition.height, definition.depth)
     model.position.set(definition.x, model instanceof THREE.Mesh ? definition.height / 2 : 0, definition.z)
+    model.rotation.y = definition.rotation ?? 0
     model.traverse((object) => {
       if (object instanceof THREE.Mesh) {
         object.castShadow = true
@@ -511,7 +514,7 @@ export function buildMap(map: MapDefinition, lighting: MapLighting = DEFAULT_LIG
     const realisticCar = createEnvironmentModel('covered_car', new THREE.Vector3(definition.width, definition.height, definition.depth))
     if (realisticCar) {
       realisticCar.position.set(definition.x, 0, definition.z)
-      if (definition.depth <= definition.width) realisticCar.rotation.y = Math.PI / 2
+      realisticCar.rotation.y = (definition.depth <= definition.width ? Math.PI / 2 : 0) + (definition.rotation ?? 0)
       group.add(realisticCar)
       return
     }
@@ -538,7 +541,7 @@ export function buildMap(map: MapDefinition, lighting: MapLighting = DEFAULT_LIG
       car.add(lamp)
     }
     car.position.set(definition.x, 0, definition.z)
-    if (!alongZ) car.rotation.y = Math.PI / 2
+    car.rotation.y = (alongZ ? 0 : Math.PI / 2) + (definition.rotation ?? 0)
     car.traverse((object) => {
       if (object instanceof THREE.Mesh) {
         object.castShadow = true
@@ -571,7 +574,7 @@ export function buildMap(map: MapDefinition, lighting: MapLighting = DEFAULT_LIG
     const alongX = definition.width >= definition.depth
     const doorGroup = createDoorModel(Math.max(definition.width, definition.depth), definition.height)
     doorGroup.position.set(definition.x, 0, definition.z)
-    if (!alongX) doorGroup.rotation.y = Math.PI / 2
+    doorGroup.rotation.y = (alongX ? 0 : Math.PI / 2) + (definition.rotation ?? 0)
     group.add(doorGroup)
     const obstacle = createDoorSolid(definition)
     obstacles.push(obstacle)

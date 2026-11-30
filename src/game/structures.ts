@@ -4,6 +4,9 @@
  * collisioni e rendering, aree calpestabili e collegamenti per la navigazione.
  */
 
+import { createTurn, fromFootprint, turnPoint } from './orientation'
+import type { Turn } from './orientation'
+
 export const FLOOR_HEIGHT = 3.2
 export const WALL_THICKNESS = 0.3
 export const SLAB_THICKNESS = 0.25
@@ -38,6 +41,8 @@ export interface BuildingDefinition {
   floors: number
   doors: readonly Side[]
   style: StructureStyle
+  /** Rotazione sul centro (radianti, verso di `rotation.y`); lati e misure restano quelli dell'edificio dritto. */
+  rotation?: number
 }
 
 export type StructureBoxKind = 'wall' | 'floor' | 'stair' | 'parapet' | 'railing' | 'column' | 'roof-prop'
@@ -49,6 +54,8 @@ export interface StructureBox {
   style: StructureStyle
   min: [number, number, number]
   max: [number, number, number]
+  /** Edificio ruotato: `min` e `max` sono nel sistema dritto. */
+  turn?: Turn
 }
 
 export interface WindowOpening {
@@ -60,6 +67,8 @@ export interface WindowOpening {
   width: number
   height: number
   axis: 'x' | 'z'
+  /** Edificio ruotato: il centro è nel sistema dritto. */
+  turn?: Turn
 }
 
 export interface NavArea {
@@ -73,6 +82,8 @@ export interface NavArea {
   holes: { minX: number; maxX: number; minZ: number; maxZ: number }[]
   /** Quota oltre cui il punto non appartiene più all'area (sottosuolo: sopra c'è la strada). */
   maxY?: number
+  /** Edificio ruotato: perimetro e vani sono nel sistema dritto. */
+  turn?: Turn
 }
 
 export interface NavPoint {
@@ -97,6 +108,7 @@ export interface StructureLight {
   x: number
   y: number
   z: number
+  rotation?: number
 }
 
 export interface ExpandedStructures {
@@ -129,7 +141,24 @@ export function getBuildingHeight(definition: BuildingDefinition): number {
 
 export function expandStructures(definitions: readonly BuildingDefinition[]): ExpandedStructures {
   const result: ExpandedStructures = { boxes: [], windows: [], areas: [], links: [], lights: [] }
-  for (const definition of definitions) expandBuilding(definition, result)
+  for (const definition of definitions) {
+    const turn = createTurn(definition.x, definition.z, definition.rotation)
+    if (!turn) {
+      expandBuilding(definition, result)
+      continue
+    }
+    // L'edificio si costruisce dritto; scatole, finestre e piani portano la rotazione, i punti si ruotano.
+    const part: ExpandedStructures = { boxes: [], windows: [], areas: [], links: [], lights: [] }
+    expandBuilding({ ...definition, rotation: 0 }, part)
+    result.boxes.push(...part.boxes.map((box) => ({ ...box, turn })))
+    result.windows.push(...part.windows.map((window) => ({ ...window, turn })))
+    result.areas.push(...part.areas.map((area) => ({ ...area, turn })))
+    result.lights.push(...part.lights.map((light) => ({ ...turnPoint(turn, light), rotation: turn.yaw })))
+    // Il terreno davanti alla porta può cadere ovunque: i punti sono già nel mondo.
+    result.links.push(...part.links.map((link) => ({
+      ...link, a: turnPoint(turn, link.a), b: turnPoint(turn, link.b), ...(link.via ? { via: link.via.map((point) => turnPoint(turn, point)) } : {}),
+    })))
+  }
   return result
 }
 
@@ -381,7 +410,15 @@ function addWalls(
   }
 }
 
-export function getDoorPoints(definition: BuildingDefinition, side: Side): { outside: { x: number; z: number }; inside: { x: number; z: number }; center: { x: number; z: number } } {
+/** Punti della porta nel mondo, rotazione dell'edificio compresa. */
+export function getDoorPoints(definition: BuildingDefinition, side: Side): ReturnType<typeof getStraightDoorPoints> {
+  const points = getStraightDoorPoints(definition, side)
+  if (!definition.rotation) return points
+  const spin = (point: { x: number; z: number }) => fromFootprint(definition, point.x - definition.x, point.z - definition.z)
+  return { outside: spin(points.outside), inside: spin(points.inside), center: spin(points.center) }
+}
+
+function getStraightDoorPoints(definition: BuildingDefinition, side: Side): { outside: { x: number; z: number }; inside: { x: number; z: number }; center: { x: number; z: number } } {
   const halfW = definition.width / 2
   const halfD = definition.depth / 2
   const offset = 1.3

@@ -1,3 +1,4 @@
+import { isOutsideFootprint } from './orientation'
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { createCorrugatedContainerGeometry, createDamagedWallGeometry, createJerseyBarrierGeometry, createPropGeometry, createSandbagGeometry, createStoneBlockGeometry, createTentGeometry, DEBRIS_KINDS, kitTransform, placeDebris, PROP_KINDS } from './worldKit'
@@ -88,7 +89,7 @@ describe('kit del mondo: detriti', () => {
         expect(Math.abs(piece.x)).toBeLessThan(map.arenaLimit - 0.5)
         expect(Math.abs(piece.z)).toBeLessThan(map.arenaLimit - 0.5)
         for (const box of [...map.obstacles, ...map.buildings]) {
-          const inside = Math.abs(piece.x - box.x) < box.width / 2 + 0.3 && Math.abs(piece.z - box.z) < box.depth / 2 + 0.3
+          const inside = !isOutsideFootprint(box, piece.x, piece.z, 0.3)
           expect(inside, `${map.id}: ${piece.kind} dentro ${box.id}`).toBe(false)
         }
         for (const opening of openings) {

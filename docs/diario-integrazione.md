@@ -121,3 +121,9 @@ Storico delle attività su Neon Arena, spostato da `CLAUDE.md` il 2026-11-23 per
 - **Roadmap:** quattro preset con hardware di riferimento; estetica diversa per ogni zombie, schede da approvare.
 - **Verifiche:** 516 unit; benchmark medio su Iris Xe: 60 FPS (Stazione 13 59,2–59,3; Distretto Zero 59,7). E2E di Borgo 38/38; con i percorsi 37/38: "novità" fallita per una gara nel test (pulizia dello storage prima della fine dell'avvio), riprodotta forzando l'ordine e corretta; il test corretto è stato ripetuto da solo, la suite intera non è stata rilanciata dopo la correzione.
 - **Punti aperti:** percorsi non provati con un'orda vera in una partita completa; preset sopra il basso non misurabili su questo PC; draw call fino a 486 (Ospedale), da ridurre.
+
+## 2026-11-30 — Mappe non ortogonali, prova su Borgo Cava
+
+- `orientation.ts` e `turn` facoltativo su solidi, piani e scatole: corpi, raggi, rimbalzi, percorsi, porte sfondate, corsa sui muri, minimappa TCT e grafica gestiscono qualsiasi angolo. Borgo: sette edifici ruotati, muri curvi (`wallArc`), piazza tonda.
+- **Verifiche:** 527 unit (mondo ruotato uguale a quello dritto); le altre 7 mappe identiche al commit precedente (impronte di solidi, piani, detriti, lampioni, percorso del benchmark); benchmark medio Iris Xe 59,7–60 FPS; E2E completa 38/38.
+- **Punti aperti:** terreno piatto, confine quadrato, gallerie dritte; minimappa TCT ruotata non vista a schermo; nessuna partita lunga giocata.

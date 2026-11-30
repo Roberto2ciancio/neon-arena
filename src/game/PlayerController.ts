@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { closestOnFootprint, footprintContains } from './collision'
 import type { CollisionObstacle } from './collision'
 import { CROUCH_HEIGHT, findMantleLedge, hasHeadroom, MANTLE_MAX_HEIGHT, moveBody, STAND_HEIGHT } from './world'
 import type { Body } from './world'
@@ -296,12 +297,12 @@ export class PlayerController {
       // Perpendicolare alla corsa.
       const x = position.x + -dirZ * side * reach
       const z = position.z + dirX * side * reach
-      for (const { box } of solids) {
+      for (const solid of solids) {
+        const { box } = solid
         if (box.min.y > position.y + 0.3 || box.max.y < position.y + 1.5) continue
-        if (x < box.min.x || x > box.max.x || z < box.min.z || z > box.max.z) continue
-        const closestX = THREE.MathUtils.clamp(position.x, box.min.x, box.max.x)
-        const closestZ = THREE.MathUtils.clamp(position.z, box.min.z, box.max.z)
-        const normal = new THREE.Vector3(position.x - closestX, 0, position.z - closestZ)
+        if (!footprintContains(solid, x, z)) continue
+        const closest = closestOnFootprint(solid, position.x, position.z)
+        const normal = new THREE.Vector3(position.x - closest.x, 0, position.z - closest.z)
         if (normal.lengthSq() < 0.0001) normal.set(dirZ * side, 0, -dirX * side)
         return normal.normalize()
       }

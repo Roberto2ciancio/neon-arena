@@ -1,9 +1,88 @@
 import * as THREE from 'three'
+import { localX, localZ, turnBounds, worldX, worldZ } from './orientation'
+import type { Turn } from './orientation'
 import { querySolids } from './solidGrid'
 
 export interface CollisionObstacle {
   id: string
+  /** Involucro allineato agli assi (per i solidi dritti coincide con il solido). */
   box: THREE.Box3
+  /** Solido ruotato: `local` è la scatola dritta, `turn` la porta nel mondo. */
+  turn?: Turn
+  local?: THREE.Box3
+}
+
+export function createSolid(id: string, minX: number, minY: number, minZ: number, maxX: number, maxY: number, maxZ: number, turn?: Turn): CollisionObstacle {
+  const box = new THREE.Box3(new THREE.Vector3(minX, minY, minZ), new THREE.Vector3(maxX, maxY, maxZ))
+  if (!turn) return { id, box }
+  const bounds = turnBounds(turn, { minX, maxX, minZ, maxZ })
+  return {
+    id,
+    box: new THREE.Box3(new THREE.Vector3(bounds.minX, minY, bounds.minZ), new THREE.Vector3(bounds.maxX, maxY, bounds.maxZ)),
+    turn,
+    local: box,
+  }
+}
+
+/** Vero se il punto sta nella pianta del solido allargata di `margin` (estremi compresi). */
+export function footprintContains(solid: CollisionObstacle, x: number, z: number, margin = 0): boolean {
+  const { turn } = solid
+  const { min, max } = solid.local ?? solid.box
+  const px = turn ? localX(turn, x, z) : x
+  const pz = turn ? localZ(turn, x, z) : z
+  return px >= min.x - margin && px <= max.x + margin && pz >= min.z - margin && pz <= max.z + margin
+}
+
+/** Punto della pianta del solido più vicino a (x, z). */
+export function closestOnFootprint(solid: CollisionObstacle, x: number, z: number): { x: number; z: number } {
+  const { turn } = solid
+  const { min, max } = solid.local ?? solid.box
+  const px = THREE.MathUtils.clamp(turn ? localX(turn, x, z) : x, min.x, max.x)
+  const pz = THREE.MathUtils.clamp(turn ? localZ(turn, x, z) : z, min.z, max.z)
+  return turn ? { x: worldX(turn, px, pz), z: worldZ(turn, px, pz) } : { x: px, z: pz }
+}
+
+/** Spinge il cerchio fuori dalla pianta del solido. */
+export function pushCircleOutOf(position: THREE.Vector3, radius: number, solid: CollisionObstacle): void {
+  const { turn, box } = solid
+  if (!turn) {
+    pushOutOfBox(position, radius, box)
+    return
+  }
+  const { x, z } = position
+  if (x + radius < box.min.x || x - radius > box.max.x || z + radius < box.min.z || z - radius > box.max.z) return
+  const startX = localX(turn, x, z)
+  const startZ = localZ(turn, x, z)
+  position.x = startX
+  position.z = startZ
+  pushOutOfBox(position, radius, solid.local ?? box)
+  // Non toccato: coordinate di partenza, senza arrotondamenti della rotazione.
+  const touched = position.x !== startX || position.z !== startZ
+  const outX = touched ? worldX(turn, position.x, position.z) : x
+  position.z = touched ? worldZ(turn, position.x, position.z) : z
+  position.x = outX
+}
+
+function pushOutOfBox(position: THREE.Vector3, radius: number, box: THREE.Box3): void {
+  const dx = position.x - THREE.MathUtils.clamp(position.x, box.min.x, box.max.x)
+  const dz = position.z - THREE.MathUtils.clamp(position.z, box.min.z, box.max.z)
+  const distanceSquared = dx * dx + dz * dz
+  if (distanceSquared > 0) {
+    if (distanceSquared >= radius * radius) return
+    const distance = Math.sqrt(distanceSquared)
+    position.x += (dx / distance) * (radius - distance)
+    position.z += (dz / distance) * (radius - distance)
+    return
+  }
+  // Centro dentro il solido: si esce dal lato più vicino.
+  const west = position.x - box.min.x
+  const east = box.max.x - position.x
+  const north = position.z - box.min.z
+  const nearest = Math.min(west, east, north, box.max.z - position.z)
+  if (west === nearest) position.x = box.min.x - radius
+  else if (east === nearest) position.x = box.max.x + radius
+  else if (north === nearest) position.z = box.min.z - radius
+  else position.z = box.max.z + radius
 }
 
 const QUERY_MARGIN = 3
@@ -27,28 +106,8 @@ export function resolveCircleCollisions(
 /** Restituisce false se il cerchio si è allontanato dal punto di partenza più di `limit`. */
 function pushCircleOut(position: THREE.Vector3, radius: number, obstacles: readonly CollisionObstacle[], startX: number, startZ: number, limit = QUERY_MARGIN): boolean {
   for (let pass = 0; pass < 2; pass += 1) {
-    for (const { box } of obstacles) {
-      const closestX = THREE.MathUtils.clamp(position.x, box.min.x, box.max.x)
-      const closestZ = THREE.MathUtils.clamp(position.z, box.min.z, box.max.z)
-      const dx = position.x - closestX
-      const dz = position.z - closestZ
-      const distanceSquared = dx * dx + dz * dz
-      if (distanceSquared > 0 && distanceSquared < radius * radius) {
-        const distance = Math.sqrt(distanceSquared)
-        position.x += (dx / distance) * (radius - distance)
-        position.z += (dz / distance) * (radius - distance)
-      } else {
-        const inside = position.x >= box.min.x && position.x <= box.max.x && position.z >= box.min.z && position.z <= box.max.z
-        if (!inside) continue
-        const sides = [
-          { distance: position.x - box.min.x, axis: 'x' as const, value: box.min.x - radius },
-          { distance: box.max.x - position.x, axis: 'x' as const, value: box.max.x + radius },
-          { distance: position.z - box.min.z, axis: 'z' as const, value: box.min.z - radius },
-          { distance: box.max.z - position.z, axis: 'z' as const, value: box.max.z + radius },
-        ]
-        const nearest = sides.reduce((a, b) => (a.distance < b.distance ? a : b))
-        position[nearest.axis] = nearest.value
-      }
+    for (const obstacle of obstacles) {
+      pushCircleOutOf(position, radius, obstacle)
       if (Math.abs(position.x - startX) > limit || Math.abs(position.z - startZ) > limit) return false
     }
   }
@@ -84,22 +143,39 @@ export function steerAroundObstacles(
   return desired.multiplyScalar(-1)
 }
 
+const ray = new THREE.Ray()
+const turnedRay = new THREE.Ray()
+const rayPoint = new THREE.Vector3()
+
 export function raycastObstacles(
   origin: THREE.Vector3,
   direction: THREE.Vector3,
   maximumDistance: number,
   obstacles: readonly CollisionObstacle[],
+  /** Se dato, riceve il solido colpito. */
+  hit?: { solid: CollisionObstacle | null },
 ): number | null {
-  const ray = new THREE.Ray(origin, direction)
+  ray.set(origin, direction)
+  if (hit) hit.solid = null
   let nearest: number | null = null
   const endX = origin.x + direction.x * maximumDistance
   const endZ = origin.z + direction.z * maximumDistance
   const candidates = querySolids(obstacles, Math.min(origin.x, endX), Math.min(origin.z, endZ), Math.max(origin.x, endX), Math.max(origin.z, endZ))
   for (const obstacle of candidates) {
-    const point = ray.intersectBox(obstacle.box, new THREE.Vector3())
+    const { turn } = obstacle
+    let point = ray.intersectBox(obstacle.box, rayPoint)
     if (!point) continue
-    const distance = origin.distanceTo(point)
-    if (distance <= maximumDistance && (nearest === null || distance < nearest)) nearest = distance
+    let distance = origin.distanceTo(point)
+    if (turn) {
+      turnedRay.origin.set(localX(turn, origin.x, origin.z), origin.y, localZ(turn, origin.x, origin.z))
+      turnedRay.direction.set(direction.x * turn.cos - direction.z * turn.sin, direction.y, direction.x * turn.sin + direction.z * turn.cos)
+      point = turnedRay.intersectBox(obstacle.local ?? obstacle.box, rayPoint)
+      if (!point) continue
+      distance = turnedRay.origin.distanceTo(point)
+    }
+    if (distance > maximumDistance || (nearest !== null && distance >= nearest)) continue
+    nearest = distance
+    if (hit) hit.solid = obstacle
   }
   return nearest
 }

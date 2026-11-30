@@ -1,3 +1,4 @@
+import { isOutsideFootprint } from './orientation'
 import { describe, expect, it } from 'vitest'
 import { animateFlames, BONFIRE, bonfireLightSources, createBonfireBaseGeometry, createFlameGeometry } from './bonfires'
 import { getMapUnderground } from './mapGeometry'
@@ -19,7 +20,7 @@ describe('falò', () => {
       for (const fire of map.bonfires!) {
         for (const spot of spots) expect(Math.hypot(spot.x - fire.x, spot.z - fire.z)).toBeGreaterThanOrEqual(2)
         for (const box of [...map.obstacles, ...map.buildings]) {
-          expect(Math.abs(fire.x - box.x) < box.width / 2 + 0.8 && Math.abs(fire.z - box.z) < box.depth / 2 + 0.8, box.id).toBe(false)
+          expect(!isOutsideFootprint(box, fire.x, fire.z, 0.8), box.id).toBe(false)
         }
         for (const o of getMapUnderground(map).openings) expect(fire.x > o.minX - 1 && fire.x < o.maxX + 1 && fire.z > o.minZ - 1 && fire.z < o.maxZ + 1).toBe(false)
         for (const piece of placeDebris(map, 1)) expect(Math.hypot(piece.x - fire.x, piece.z - fire.z)).toBeGreaterThanOrEqual(1.5)

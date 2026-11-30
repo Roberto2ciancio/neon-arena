@@ -4,6 +4,7 @@
  * interni, gorgoglio nelle pozze acide. Il ritmo segue la distanza percorsa (più lenti
  * accovacciati, più forti in corsa) e l'atterraggio da un salto fa un passo pesante.
  */
+import { footprintContains } from './collision'
 import type { CollisionObstacle } from './collision'
 import type { MapDefinition } from './maps'
 
@@ -69,7 +70,7 @@ export function getGroundSolidId(x: number, z: number, feetY: number, radius: nu
   for (const solid of solids) {
     const { box } = solid
     if (Math.abs(box.max.y - feetY) > 0.12) continue
-    if (x + footprint < box.min.x || x - footprint > box.max.x || z + footprint < box.min.z || z - footprint > box.max.z) continue
+    if (!footprintContains(solid, x, z, footprint)) continue
     if (!best || box.max.y > best.box.max.y) best = solid
   }
   return best?.id ?? null

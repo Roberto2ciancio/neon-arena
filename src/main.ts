@@ -628,8 +628,12 @@ function updateTctOverlay(data: TctHudData): void {
   context.strokeRect(size / 2 - minimap.arenaLimit * scale, size / 2 - minimap.arenaLimit * scale, minimap.arenaLimit * scale * 2, minimap.arenaLimit * scale * 2)
   context.fillStyle = '#344554'
   for (const obstacle of minimap.obstacles) {
-    const position = point(obstacle.x - obstacle.width / 2, obstacle.z - obstacle.depth / 2)
-    context.fillRect(position.x, position.y, obstacle.width * scale, obstacle.depth * scale)
+    const position = point(obstacle.x, obstacle.z)
+    context.save()
+    context.translate(position.x, position.y)
+    context.rotate(-obstacle.rotation)
+    context.fillRect(-obstacle.width * scale / 2, -obstacle.depth * scale / 2, obstacle.width * scale, obstacle.depth * scale)
+    context.restore()
   }
   for (const entry of minimap.players) {
     if (!entry.alive) continue

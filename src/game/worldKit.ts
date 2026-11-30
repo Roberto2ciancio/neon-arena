@@ -7,6 +7,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { MapDefinition } from './maps'
 import { getMapUnderground } from './mapGeometry'
+import { fromFootprint, isOutsideFootprint } from './orientation'
 
 function seeded(seed: number): () => number {
   let state = seed >>> 0
@@ -94,10 +95,10 @@ export function createCorrugatedContainerGeometry(): THREE.BufferGeometry {
  * Posa un pezzo del kit sopra la scatola di una definizione: i pezzi sono lunghi lungo x,
  * quindi una scatola più profonda che larga ruota di 90° invece di stirare il profilo.
  */
-export function kitTransform(target: THREE.Object3D, box: { x: number; z: number; width: number; height: number; depth: number }): void {
+export function kitTransform(target: THREE.Object3D, box: { x: number; z: number; width: number; height: number; depth: number; rotation?: number }): void {
   const alongZ = box.depth > box.width
   target.position.set(box.x, 0, box.z)
-  target.rotation.set(0, alongZ ? Math.PI / 2 : 0, 0)
+  target.rotation.set(0, (alongZ ? Math.PI / 2 : 0) + (box.rotation ?? 0), 0)
   target.scale.set(alongZ ? box.depth : box.width, box.height, alongZ ? box.width : box.depth)
 }
 
@@ -130,7 +131,7 @@ export function placeDebris(map: MapDefinition, seed: number): DebrisPlacement[]
   const free = (x: number, z: number) =>
     Math.abs(x) < limit && Math.abs(z) < limit
     && keepClear.every((spot) => Math.hypot(spot.x - x, spot.z - z) >= DEBRIS_CLEARANCE)
-    && boxes.every((box) => Math.abs(x - box.x) >= box.width / 2 + 0.3 || Math.abs(z - box.z) >= box.depth / 2 + 0.3)
+    && boxes.every((box) => isOutsideFootprint(box, x, z, 0.3))
     && openings.every((o) => x <= o.minX - 0.8 || x >= o.maxX + 0.8 || z <= o.minZ - 0.8 || z >= o.maxZ + 0.8)
     && placed.every((piece) => Math.hypot(piece.x - x, piece.z - z) >= 0.9)
   const tryPlace = (kind: DebrisKind, x: number, z: number) => {
@@ -147,7 +148,8 @@ export function placeDebris(map: MapDefinition, seed: number): DebrisPlacement[]
     const out = 0.7 + random() * 1.2
     const x = side < 2 ? box.x + along * box.width : box.x + (side === 2 ? 1 : -1) * (box.width / 2 + out)
     const z = side < 2 ? box.z + (side === 0 ? 1 : -1) * (box.depth / 2 + out) : box.z + along * box.depth
-    tryPlace(random() < 0.62 ? 'rubble' : 'slab', x, z)
+    const spot = box.rotation ? fromFootprint(box, x - box.x, z - box.z) : { x, z }
+    tryPlace(random() < 0.62 ? 'rubble' : 'slab', spot.x, spot.z)
   }
   // Sparsi: sacchi della spazzatura, pneumatici, qualche maceria.
   for (let attempt = 0; attempt < target * 8 && placed.length < target; attempt += 1) {

@@ -1,5 +1,7 @@
 import * as THREE from 'three'
-import { raycastObstacles } from './collision'
+import { pushCircleOutOf, raycastObstacles } from './collision'
+import { localX, localZ } from './orientation'
+import type { Turn } from './orientation'
 import type { CollisionObstacle } from './collision'
 import { querySolids } from './solidGrid'
 
@@ -59,7 +61,11 @@ export function isStreetLevel(x: number, z: number, radius: number, solids: read
   return Math.abs(getGroundHeight(x, z, 0, radius, solids)) < 0.15
 }
 
-function overlapsFootprint(box: THREE.Box3, x: number, z: number, radius: number): boolean {
+function overlapsFootprint(solid: CollisionObstacle, pointX: number, pointZ: number, radius: number): boolean {
+  const { turn } = solid
+  const box = solid.local ?? solid.box
+  const x = turn ? localX(turn, pointX, pointZ) : pointX
+  const z = turn ? localZ(turn, pointX, pointZ) : pointZ
   return x + radius > box.min.x && x - radius < box.max.x && z + radius > box.min.z && z - radius < box.max.z
 }
 
@@ -71,9 +77,10 @@ function overlapsFootprint(box: THREE.Box3, x: number, z: number, radius: number
 export function getGroundHeight(x: number, z: number, feetY: number, radius: number, solids: readonly CollisionObstacle[]): number {
   const footprint = radius * 0.55
   let ground = getTerrainHeight(x, z, solids)
-  for (const { box } of querySolids(solids, x - footprint, z - footprint, x + footprint, z + footprint)) {
+  for (const solid of querySolids(solids, x - footprint, z - footprint, x + footprint, z + footprint)) {
+    const { box } = solid
     if (box.max.y > feetY + STEP_HEIGHT || box.max.y <= ground) continue
-    if (overlapsFootprint(box, x, z, footprint)) ground = box.max.y
+    if (overlapsFootprint(solid, x, z, footprint)) ground = box.max.y
   }
   return ground
 }
@@ -82,9 +89,10 @@ export function getGroundHeight(x: number, z: number, feetY: number, radius: num
 export function getCeilingHeight(x: number, z: number, feetY: number, radius: number, solids: readonly CollisionObstacle[]): number {
   const footprint = radius * 0.55
   let ceiling = Number.POSITIVE_INFINITY
-  for (const { box } of querySolids(solids, x - footprint, z - footprint, x + footprint, z + footprint)) {
+  for (const solid of querySolids(solids, x - footprint, z - footprint, x + footprint, z + footprint)) {
+    const { box } = solid
     if (box.min.y <= feetY + STEP_HEIGHT || box.min.y >= ceiling) continue
-    if (overlapsFootprint(box, x, z, footprint)) ceiling = box.min.y
+    if (overlapsFootprint(solid, x, z, footprint)) ceiling = box.min.y
   }
   return ceiling
 }
@@ -111,29 +119,9 @@ function pushOutOfBoxes(position: THREE.Vector3, radius: number, height: number,
   const bottom = position.y + STEP_HEIGHT
   const top = position.y + height
   for (let pass = 0; pass < 2; pass += 1) {
-    for (const { box } of solids) {
-      if (box.max.y <= bottom || box.min.y >= top) continue
-      const closestX = THREE.MathUtils.clamp(position.x, box.min.x, box.max.x)
-      const closestZ = THREE.MathUtils.clamp(position.z, box.min.z, box.max.z)
-      const dx = position.x - closestX
-      const dz = position.z - closestZ
-      const distanceSquared = dx * dx + dz * dz
-      if (distanceSquared > 0 && distanceSquared < radius * radius) {
-        const distance = Math.sqrt(distanceSquared)
-        position.x += (dx / distance) * (radius - distance)
-        position.z += (dz / distance) * (radius - distance)
-      } else {
-        const inside = position.x >= box.min.x && position.x <= box.max.x && position.z >= box.min.z && position.z <= box.max.z
-        if (!inside) continue
-        const sides = [
-          { distance: position.x - box.min.x, axis: 'x' as const, value: box.min.x - radius },
-          { distance: box.max.x - position.x, axis: 'x' as const, value: box.max.x + radius },
-          { distance: position.z - box.min.z, axis: 'z' as const, value: box.min.z - radius },
-          { distance: box.max.z - position.z, axis: 'z' as const, value: box.max.z + radius },
-        ]
-        const nearest = sides.reduce((a, b) => (a.distance < b.distance ? a : b))
-        position[nearest.axis] = nearest.value
-      }
+    for (const solid of solids) {
+      if (solid.box.max.y <= bottom || solid.box.min.y >= top) continue
+      pushCircleOutOf(position, radius, solid)
       if (Math.abs(position.x - startX) > limit || Math.abs(position.z - startZ) > limit) return false
     }
   }
@@ -162,9 +150,10 @@ export function findMantleLedge(position: THREE.Vector3, direction: THREE.Vector
   const ledge = getGroundHeight(x, z, groundY + MANTLE_MAX_HEIGHT - STEP_HEIGHT, radius, solids)
   if (ledge <= groundY + STEP_HEIGHT) return null
   // Sopra il bordo deve entrare un corpo accovacciato.
-  for (const { box } of querySolids(solids, x - radius, z - radius, x + radius, z + radius)) {
+  for (const solid of querySolids(solids, x - radius, z - radius, x + radius, z + radius)) {
+    const { box } = solid
     if (box.max.y <= ledge + 0.05 || box.min.y >= ledge + CROUCH_HEIGHT) continue
-    if (overlapsFootprint(box, x, z, radius)) return null
+    if (overlapsFootprint(solid, x, z, radius)) return null
   }
   return ledge
 }
@@ -268,16 +257,32 @@ export function steerBody(
   return desired.multiplyScalar(-1)
 }
 
+const bounceHit: { solid: CollisionObstacle | null } = { solid: null }
+
+/** Parete ruotata: si specchia la velocità sulla faccia davanti a cui si trova l'oggetto. */
+function bounceOffTurned(position: THREE.Vector3, velocity: THREE.Vector3, solid: CollisionObstacle, turn: Turn): void {
+  const { min, max } = solid.local ?? solid.box
+  const x = localX(turn, position.x, position.z)
+  const z = localZ(turn, position.x, position.z)
+  let alongX = velocity.x * turn.cos - velocity.z * turn.sin
+  let alongZ = velocity.x * turn.sin + velocity.z * turn.cos
+  if (Math.max(min.x - x, x - max.x) > Math.max(min.z - z, z - max.z)) alongX *= -0.45
+  else alongZ *= -0.45
+  velocity.x = alongX * turn.cos + alongZ * turn.sin
+  velocity.z = alongZ * turn.cos - alongX * turn.sin
+}
+
 /** Oggetto lanciato che rimbalza su muri e pavimenti (granate). */
 export function stepBouncingProjectile(position: THREE.Vector3, velocity: THREE.Vector3, delta: number, solids: readonly CollisionObstacle[], radius = 0.12): void {
   velocity.y -= 16 * delta
   const travel = velocity.length() * delta
   if (travel > 0) {
     const direction = velocity.clone().normalize()
-    const wallDistance = raycastObstacles(position, direction, travel + radius, solids)
+    const wallDistance = raycastObstacles(position, direction, travel + radius, solids, bounceHit)
     if (wallDistance !== null && Math.abs(direction.y) < 0.85) {
       // Rimbalzo: inverte la componente orizzontale dominante e smorza.
-      if (Math.abs(direction.x) > Math.abs(direction.z)) velocity.x *= -0.45
+      if (bounceHit.solid?.turn) bounceOffTurned(position, velocity, bounceHit.solid, bounceHit.solid.turn)
+      else if (Math.abs(direction.x) > Math.abs(direction.z)) velocity.x *= -0.45
       else velocity.z *= -0.45
       velocity.y *= 0.7
     } else {

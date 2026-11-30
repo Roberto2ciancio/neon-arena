@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import * as THREE from 'three'
+import { footprintContains } from './collision'
+import type { CollisionObstacle } from './collision'
 import { MAPS } from './maps'
 import { createDoorSolid, createStaticSolids } from './mapGeometry'
 import { buildBenchmarkPath, runBenchmark, samplePath } from './benchmark'
@@ -9,9 +10,8 @@ const RADIUS = 0.3
 const EYE = 1.2
 
 /** Il corpo della telecamera (cilindro semplificato a quota busto) non deve stare dentro un solido. */
-function blocked(x: number, y: number, z: number, boxes: readonly THREE.Box3[]): boolean {
-  const point = new THREE.Vector3(x, y + EYE, z)
-  return boxes.some((box) => box.clone().expandByVector(new THREE.Vector3(RADIUS, 0, RADIUS)).containsPoint(point))
+function blocked(x: number, y: number, z: number, solids: readonly CollisionObstacle[]): boolean {
+  return solids.some((solid) => y + EYE >= solid.box.min.y && y + EYE <= solid.box.max.y && footprintContains(solid, x, z, RADIUS))
 }
 
 describe('percorso del benchmark', () => {
@@ -19,7 +19,7 @@ describe('percorso del benchmark', () => {
     it(`${map.id}: almeno 6 punti, tempi crescenti, nessun segmento dentro i solidi`, () => {
       const path = buildBenchmarkPath(map)
       expect(path.length).toBeGreaterThanOrEqual(6)
-      const boxes = [...createStaticSolids(map), ...map.doors.map(createDoorSolid)].map((solid) => solid.box)
+      const solids = [...createStaticSolids(map), ...map.doors.map(createDoorSolid)]
       for (let index = 1; index < path.length; index += 1) {
         const a = path[index - 1]!
         const b = path[index]!
@@ -31,7 +31,7 @@ describe('percorso del benchmark', () => {
           const x = a.x + (b.x - a.x) * f
           const y = a.y + (b.y - a.y) * f
           const z = a.z + (b.z - a.z) * f
-          expect(blocked(x, y, z, boxes), `${map.id} segmento ${index} a (${x.toFixed(1)}, ${y.toFixed(1)}, ${z.toFixed(1)})`).toBe(false)
+          expect(blocked(x, y, z, solids), `${map.id} segmento ${index} a (${x.toFixed(1)}, ${y.toFixed(1)}, ${z.toFixed(1)})`).toBe(false)
           expect(Math.abs(x)).toBeLessThanOrEqual(map.arenaLimit)
           expect(Math.abs(z)).toBeLessThanOrEqual(map.arenaLimit)
         }

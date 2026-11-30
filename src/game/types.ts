@@ -69,7 +69,7 @@ export interface TctHudData {
     playerZ: number
     yaw: number
     arenaLimit: number
-    obstacles: { x: number; z: number; width: number; depth: number }[]
+    obstacles: { x: number; z: number; width: number; depth: number; rotation: number }[]
     players: { x: number; z: number; ally: boolean; alive: boolean }[]
   }
   allies: { id: string; x: number; y: number; health: number; name: string }[]

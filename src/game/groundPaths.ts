@@ -6,6 +6,8 @@
 import type { CollisionObstacle } from './collision'
 import { findArea } from './navigation'
 import type { Point3 } from './navigation'
+import { localX, localZ, turnBounds } from './orientation'
+import type { FlatRect, Turn } from './orientation'
 import { GROUND_AREA } from './structures'
 import type { NavArea } from './structures'
 import { getSolidsVersion } from './solidGrid'
@@ -117,33 +119,49 @@ export class GroundPaths {
 
   private buildGrid(id: string, clearance: number): AreaGrid {
     const area = this.areas.find((candidate) => candidate.id === id)
-    const minX = area ? area.minX : -this.limit
-    const minZ = area ? area.minZ : -this.limit
-    const columns = Math.max(1, Math.ceil(((area ? area.maxX : this.limit) - minX) / CELL))
-    const rows = Math.max(1, Math.ceil(((area ? area.maxZ : this.limit) - minZ) / CELL))
+    // La griglia resta allineata agli assi: di un piano ruotato copre l'involucro.
+    const bounds: FlatRect = !area ? { minX: -this.limit, maxX: this.limit, minZ: -this.limit, maxZ: this.limit } : area.turn ? turnBounds(area.turn, area) : area
+    const { minX, minZ } = bounds
+    const columns = Math.max(1, Math.ceil((bounds.maxX - minX) / CELL))
+    const rows = Math.max(1, Math.ceil((bounds.maxZ - minZ) / CELL))
     const height = area?.y ?? 0
     const grid: AreaGrid = { minX, minZ, columns, rows, blocked: new Uint8Array(columns * rows) }
     // Blocca le celle il cui centro sta a meno di `margin` dal rettangolo (angoli arrotondati).
-    const block = (x0: number, z0: number, x1: number, z1: number, margin: number) => {
-      const first = Math.max(0, Math.floor((x0 - margin - minX) / CELL))
-      const last = Math.min(columns - 1, Math.floor((x1 + margin - minX) / CELL))
-      const top = Math.max(0, Math.floor((z0 - margin - minZ) / CELL))
-      const bottom = Math.min(rows - 1, Math.floor((z1 + margin - minZ) / CELL))
+    const block = (x0: number, z0: number, x1: number, z1: number, margin: number, turn?: Turn) => {
+      const rect = { minX: x0, maxX: x1, minZ: z0, maxZ: z1 }
+      const outer = turn ? turnBounds(turn, rect) : rect
+      const first = Math.max(0, Math.floor((outer.minX - margin - minX) / CELL))
+      const last = Math.min(columns - 1, Math.floor((outer.maxX + margin - minX) / CELL))
+      const top = Math.max(0, Math.floor((outer.minZ - margin - minZ) / CELL))
+      const bottom = Math.min(rows - 1, Math.floor((outer.maxZ + margin - minZ) / CELL))
       for (let row = top; row <= bottom; row += 1) for (let column = first; column <= last; column += 1) {
-        const x = minX + (column + 0.5) * CELL
-        const z = minZ + (row + 0.5) * CELL
+        const cellX = minX + (column + 0.5) * CELL
+        const cellZ = minZ + (row + 0.5) * CELL
+        const x = turn ? localX(turn, cellX, cellZ) : cellX
+        const z = turn ? localZ(turn, cellX, cellZ) : cellZ
         const dx = Math.max(x0 - x, 0, x - x1)
         const dz = Math.max(z0 - z, 0, z - z1)
         if (dx * dx + dz * dz < margin * margin || (dx === 0 && dz === 0)) grid.blocked[row * columns + column] = 1
       }
     }
-    for (const { box } of this.solids) {
-      if (box.max.y <= height + STEP_HEIGHT || box.min.y >= height + BODY_HEIGHT) continue
-      block(box.min.x, box.min.z, box.max.x, box.max.z, clearance)
+    for (const solid of this.solids) {
+      const { min, max } = solid.local ?? solid.box
+      if (max.y <= height + STEP_HEIGHT || min.y >= height + BODY_HEIGHT) continue
+      block(min.x, min.z, max.x, max.z, clearance, solid.turn)
     }
-    if (area) for (const hole of area.holes) block(hole.minX, hole.minZ, hole.maxX, hole.maxZ, 0)
+    if (area?.turn) {
+      // Celle dell'involucro fuori dal piano ruotato.
+      for (let cell = 0; cell < grid.blocked.length; cell += 1) {
+        const x = minX + ((cell % columns) + 0.5) * CELL
+        const z = minZ + (Math.floor(cell / columns) + 0.5) * CELL
+        const px = localX(area.turn, x, z)
+        const pz = localZ(area.turn, x, z)
+        if (px < area.minX || px > area.maxX || pz < area.minZ || pz > area.maxZ) grid.blocked[cell] = 1
+      }
+    }
+    if (area) for (const hole of area.holes) block(hole.minX, hole.minZ, hole.maxX, hole.maxZ, 0, area.turn)
     // In strada gli interni sono di un altro piano: ci si entra dalle porte, guidati dal grafo.
-    else for (const other of this.areas) if (Math.abs(other.y) < 0.1) block(other.minX, other.minZ, other.maxX, other.maxZ, 0)
+    else for (const other of this.areas) if (Math.abs(other.y) < 0.1) block(other.minX, other.minZ, other.maxX, other.maxZ, 0, other.turn)
     return grid
   }
 

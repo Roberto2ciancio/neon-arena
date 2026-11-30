@@ -6,6 +6,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { getMapUnderground } from './mapGeometry'
+import { fromFootprint, isOutsideFootprint, toFootprint } from './orientation'
 import type { MapDefinition } from './maps'
 
 export const LAMP = {
@@ -55,16 +56,25 @@ export function placeLampPosts(map: MapDefinition): LampPost[] {
   const openings = getMapUnderground(map).openings
   const free = (x: number, z: number) =>
     keepClear.every((spot) => Math.hypot(spot.x - x, spot.z - z) >= LAMP.clearance)
-    && boxes.every((box) => Math.abs(x - box.x) >= box.width / 2 + 0.5 || Math.abs(z - box.z) >= box.depth / 2 + 0.5)
+    && boxes.every((box) => isOutsideFootprint(box, x, z, 0.5))
     && openings.every((o) => x <= o.minX - 1 || x >= o.maxX + 1 || z <= o.minZ - 1 || z >= o.maxZ + 1)
   // Punto più vicino di un ostacolo o edificio: il lampione sta addossato e sporge verso il vuoto.
   const nearestWall = (x: number, z: number) => {
     let best = { distance: Infinity, dx: 0, dz: 1 }
     for (const box of boxes) {
-      const px = THREE.MathUtils.clamp(x, box.x - box.width / 2, box.x + box.width / 2)
-      const pz = THREE.MathUtils.clamp(z, box.z - box.depth / 2, box.z + box.depth / 2)
-      const distance = Math.hypot(x - px, z - pz)
-      if (distance < best.distance) best = { distance, dx: x - px, dz: z - pz }
+      let dx: number
+      let dz: number
+      if (box.rotation) {
+        const local = toFootprint(box, x, z)
+        const edge = fromFootprint(box, THREE.MathUtils.clamp(local.x, -box.width / 2, box.width / 2), THREE.MathUtils.clamp(local.z, -box.depth / 2, box.depth / 2))
+        dx = x - edge.x
+        dz = z - edge.z
+      } else {
+        dx = x - THREE.MathUtils.clamp(x, box.x - box.width / 2, box.x + box.width / 2)
+        dz = z - THREE.MathUtils.clamp(z, box.z - box.depth / 2, box.z + box.depth / 2)
+      }
+      const distance = Math.hypot(dx, dz)
+      if (distance < best.distance) best = { distance, dx, dz }
     }
     return best
   }

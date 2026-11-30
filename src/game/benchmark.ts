@@ -1,4 +1,6 @@
 import * as THREE from 'three'
+import { footprintContains } from './collision'
+import type { CollisionObstacle } from './collision'
 import type { FrameSummary } from './frameStats'
 import type { GraphicsQuality } from './graphics'
 import type { MapDefinition } from './maps'
@@ -21,7 +23,7 @@ const BODY_RADIUS = 0.3
 const BODY_HEIGHT = 1.2
 const MAX_TARGETS = 14
 
-function isClear(a: Point3, b: Point3, boxes: readonly THREE.Box3[], limit: number): boolean {
+function isClear(a: Point3, b: Point3, solids: readonly CollisionObstacle[], limit: number): boolean {
   const length = Math.hypot(b.x - a.x, b.z - a.z)
   const steps = Math.max(1, Math.ceil(length / 0.25))
   const point = new THREE.Vector3()
@@ -29,10 +31,12 @@ function isClear(a: Point3, b: Point3, boxes: readonly THREE.Box3[], limit: numb
     const f = step / steps
     point.set(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f + BODY_HEIGHT, a.z + (b.z - a.z) * f)
     if (Math.abs(point.x) > limit || Math.abs(point.z) > limit) return false
-    for (const box of boxes) {
+    for (const solid of solids) {
+      const { box } = solid
       if (point.x >= box.min.x - BODY_RADIUS && point.x <= box.max.x + BODY_RADIUS
         && point.z >= box.min.z - BODY_RADIUS && point.z <= box.max.z + BODY_RADIUS
-        && point.y >= box.min.y && point.y <= box.max.y) return false
+        && point.y >= box.min.y && point.y <= box.max.y
+        && footprintContains(solid, point.x, point.z, BODY_RADIUS)) return false
     }
   }
   return true
@@ -44,7 +48,7 @@ function isClear(a: Point3, b: Point3, boxes: readonly THREE.Box3[], limit: numb
  * senza attraversare solidi. Il risultato è deterministico per mappa.
  */
 export function buildBenchmarkPath(map: MapDefinition): BenchmarkPoint[] {
-  const boxes = [...createStaticSolids(map), ...map.doors.map(createDoorSolid)].map((solid) => solid.box)
+  const solids = [...createStaticSolids(map), ...map.doors.map(createDoorSolid)]
   const navigation = createNavigation(map)
   const targets: Point3[] = [
     ...map.stations.map((station) => ({ x: station.x, y: station.y, z: station.z })),
@@ -66,7 +70,7 @@ export function buildBenchmarkPath(map: MapDefinition): BenchmarkPoint[] {
       let length = 0
       let clear = true
       for (const leg of legs) {
-        if (!isClear(from, leg, boxes, map.arenaLimit)) {
+        if (!isClear(from, leg, solids, map.arenaLimit)) {
           clear = false
           break
         }

@@ -70,7 +70,7 @@ import { FrameStats } from './frameStats'
 import type { FrameSummary } from './frameStats'
 import { DynamicResolution } from './dynamicResolution'
 import { markSolidsChanged } from './solidGrid'
-import { raycastObstacles } from './collision'
+import { footprintContains, raycastObstacles } from './collision'
 import type { CollisionObstacle } from './collision'
 import { createNavigation, getMapStructures } from './mapGeometry'
 import { GroundPaths } from './groundPaths'
@@ -2231,8 +2231,8 @@ export class Game implements TouchTarget {
   }
 
   private doorDistance(door: Door, x: number, z: number): number {
-    const { min, max } = door.obstacle.box
-    return distanceToDoor(x, z, { minX: min.x, maxX: max.x, minZ: min.z, maxZ: max.z })
+    const { min, max } = door.obstacle.local ?? door.obstacle.box
+    return distanceToDoor(x, z, { minX: min.x, maxX: max.x, minZ: min.z, maxZ: max.z }, door.obstacle.turn)
   }
 
   private hitDoor(door: Door, damage: number): void {
@@ -3544,9 +3544,8 @@ export class Game implements TouchTarget {
     const probeZ = enemy.body.position.z + direction.z * (enemy.radius + 0.45)
     for (const obstacle of this.obstacles) {
       if (!this.mapContent.covers.has(obstacle.id) || this.destroyedCovers.has(obstacle.id)) continue
-      const { min, max } = obstacle.box
-      if (probeX < min.x - 0.15 || probeX > max.x + 0.15 || probeZ < min.z - 0.15 || probeZ > max.z + 0.15) continue
-      if (min.y > enemy.body.position.y + 0.5) continue
+      if (!footprintContains(obstacle, probeX, probeZ, 0.15)) continue
+      if (obstacle.box.min.y > enemy.body.position.y + 0.5) continue
       return obstacle
     }
     return null
@@ -3559,7 +3558,7 @@ export class Game implements TouchTarget {
     const ray = raycastObstacles(origin, direction, distance, this.obstacles)
     if (ray === null) return false
     const point = this.frameVectors.aim.copy(direction).multiplyScalar(ray + 0.02).add(origin)
-    return this.obstacles.some((solid) => this.mapContent.covers.has(solid.id) && !this.destroyedCovers.has(solid.id) && solid.box.containsPoint(point))
+    return this.obstacles.some((solid) => this.mapContent.covers.has(solid.id) && !this.destroyedCovers.has(solid.id) && solid.box.containsPoint(point) && footprintContains(solid, point.x, point.z))
   }
 
   private hitCover(cover: CollisionObstacle, damage: number): void {

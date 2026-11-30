@@ -1,3 +1,4 @@
+import { localX, localZ } from './orientation'
 import { FLOOR_HEIGHT, GROUND_AREA } from './structures'
 import type { NavArea, NavLink, NavPoint } from './structures'
 
@@ -17,10 +18,12 @@ const WAYPOINT_RADIUS = 0.75
 export function findArea(point: Point3, areas: readonly NavArea[]): string {
   let best: NavArea | null = null
   for (const area of areas) {
-    if (point.x < area.minX || point.x > area.maxX || point.z < area.minZ || point.z > area.maxZ) continue
+    const x = area.turn ? localX(area.turn, point.x, point.z) : point.x
+    const z = area.turn ? localZ(area.turn, point.x, point.z) : point.z
+    if (x < area.minX || x > area.maxX || z < area.minZ || z > area.maxZ) continue
     if (area.y > point.y + AREA_ABOVE_TOLERANCE) continue
     if (area.maxY !== undefined && point.y > area.maxY) continue
-    if (area.holes.some((hole) => point.x > hole.minX && point.x < hole.maxX && point.z > hole.minZ && point.z < hole.maxZ)) continue
+    if (area.holes.some((hole) => x > hole.minX && x < hole.maxX && z > hole.minZ && z < hole.maxZ)) continue
     if (!best || area.y > best.y) best = area
   }
   return best?.id ?? GROUND_AREA
@@ -93,9 +96,12 @@ export class NavigationGraph {
 
   /** Vero se il punto è a metà di una rampa: conviene finirla prima di ricalcolare il percorso. */
   isOnStairs(point: Point3): boolean {
-    return this.areas.some((area) => area.holes.some((hole) =>
-      point.x > hole.minX && point.x < hole.maxX && point.z > hole.minZ && point.z < hole.maxZ
-      && point.y > area.y - FLOOR_HEIGHT + 0.1 && point.y < area.y - 0.05))
+    return this.areas.some((area) => {
+      if (point.y <= area.y - FLOOR_HEIGHT + 0.1 || point.y >= area.y - 0.05) return false
+      const x = area.turn ? localX(area.turn, point.x, point.z) : point.x
+      const z = area.turn ? localZ(area.turn, point.x, point.z) : point.z
+      return area.holes.some((hole) => x > hole.minX && x < hole.maxX && z > hole.minZ && z < hole.maxZ)
+    })
   }
 
   /**

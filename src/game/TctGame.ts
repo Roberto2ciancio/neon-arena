@@ -1025,8 +1025,8 @@ export class TctGame implements TouchTarget {
           yaw: this.yaw,
           arenaLimit: this.map.arenaLimit,
           obstacles: [
-            ...this.map.obstacles.map((obstacle) => ({ x: obstacle.x, z: obstacle.z, width: obstacle.width, depth: obstacle.depth })),
-            ...this.map.buildings.map((building) => ({ x: building.x, z: building.z, width: building.width, depth: building.depth })),
+            ...this.map.obstacles.map((obstacle) => ({ x: obstacle.x, z: obstacle.z, width: obstacle.width, depth: obstacle.depth, rotation: obstacle.rotation ?? 0 })),
+            ...this.map.buildings.map((building) => ({ x: building.x, z: building.z, width: building.width, depth: building.depth, rotation: building.rotation ?? 0 })),
           ],
           players,
         },
