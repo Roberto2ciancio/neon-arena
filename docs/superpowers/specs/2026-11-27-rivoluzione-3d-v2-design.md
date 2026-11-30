@@ -16,6 +16,14 @@ Un FPS a zombie **horror realistico**, fluido a **60 FPS su Intel Iris Xe** (e m
 - Modelli generati con **Tripo**, più avanti (la chiave la imposta l'utente quando servirà).
 - Skill di riferimento: `threejs-game-director` e le sorelle, `threejs-perf`.
 
+## Hardware di riferimento (decisione dell'utente, 2026-11-30)
+
+Sostituisce l'Iris Xe in tutto il documento: **RTX 3060 Ti o 4060 Ti, processore medio, 16 GB di RAM DDR5 (meglio 32). Su questa macchina devono girare i preset medio e alto.** L'obiettivo di 60 FPS e p95 ≤ 20 ms vale qui; 1080p è il presupposto scelto da Claude, da confermare.
+
+Budget provvisori (stime, da misurare su una macchina vera): medio ≤ 1.000 draw call e 2 M triangoli; alto ≤ 1.500 e 4 M; texture in memoria ≤ 3 GB; post fino a 5 passaggi. Restano: numero di luci costante in partita, preriscaldamento degli shader, download contenuto.
+
+Il PC di sviluppo (Iris Xe) usa il preset basso per provare e misura solo le regressioni: non può confermare l'obiettivo.
+
 ## Obiettivi misurabili
 
 - Benchmark `?bench=all` sul preset medio su Iris Xe: **≥ 60 FPS medi, p95 ≤ 20 ms, nessuno scatto > 100 ms** con orda di 24 zombie.
