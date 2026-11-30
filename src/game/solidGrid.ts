@@ -13,6 +13,7 @@ interface Grid {
 }
 
 const grids = new WeakMap<readonly CollisionObstacle[], Grid>()
+const versions = new WeakMap<readonly CollisionObstacle[], number>()
 let enabled = true
 /** Risultato e indici riusati a ogni richiesta: nessuna allocazione nel ciclo di gioco. */
 const result: CollisionObstacle[] = []
@@ -26,6 +27,12 @@ export function setSolidGridEnabled(value: boolean): void {
 /** Da chiamare dopo ogni modifica della lista (porte, torrette, barricate). */
 export function markSolidsChanged(solids: readonly CollisionObstacle[]): void {
   grids.delete(solids)
+  versions.set(solids, getSolidsVersion(solids) + 1)
+}
+
+/** Cresce a ogni modifica segnalata: chi tiene dati derivati dalla lista sa quando rifarli. */
+export function getSolidsVersion(solids: readonly CollisionObstacle[]): number {
+  return versions.get(solids) ?? 0
 }
 
 const ascending = (a: number, b: number): number => a - b

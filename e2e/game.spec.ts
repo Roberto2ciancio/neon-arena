@@ -1362,6 +1362,8 @@ test('novità: chi torna vede gli aggiornamenti con dove trovarli, un nuovo gioc
   page.on('pageerror', (error) => errors.push(error.message))
   // Nuovo giocatore: niente riquadro delle novità.
   await page.goto('/')
+  // Il riquadro nasce nascosto: si aspetta la fine dell'avvio, che segna le novità come viste.
+  await expect.poll(() => page.evaluate(() => window.localStorage.getItem('neon-arena:changelog-seen:v1'))).not.toBeNull()
   await expect(page.locator('#news-card')).toBeHidden()
   // Giocatore che torna (livello 9, nessuna novità vista).
   await page.evaluate(() => {

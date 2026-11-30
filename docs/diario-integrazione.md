@@ -113,3 +113,11 @@ Storico delle attività su Neon Arena, spostato da `CLAUDE.md` il 2026-11-23 per
 - Da localhost tutto è sbloccato e al massimo (livello 50, prestigio 10, armi, estetica, potenziamenti, archivio). Chiavi separate (`neon-arena-prova:`) e cloud spento: il salvataggio vero non cambia. `?normale` usa il profilo vero; esclusi `?bench` ed E2E (`VITE_LOCAL_UNLOCK=off`). File: `localTestProfile.ts` e test, `main.ts`, `playwright.config.ts`.
 - **Verifiche:** 483 unit verdi; E2E completa 37/37, compresa "decisioni della run" fallita il 27/11 (causa di quel fallimento non accertata); armeria aperta nel browser, nessuna voce bloccata.
 - **Punti aperti:** co-op e TCT online da localhost usano equipaggiamento sbloccato; un exe servito da localhost attiverebbe il profilo (da decidere nella tappa 7).
+
+## 2026-11-30 — Borgo Cava, percorsi degli zombie, nuovi riferimenti hardware
+
+- **Borgo Cava** (`2b803aa`): seconda mappa nuova; falò (`bonfires.ts`) come sorgenti per le luci che seguono il giocatore, stile `stone`, cinque oggetti di scena, orizzonte di monti. Corrette due brande dell'Ospedale nascoste dentro le tende.
+- **Percorsi** (`groundPaths.ts`): griglia per piano e campo di distanze condiviso dall'orda; gli zombie aggirano muri ed edifici, i vicini abbattono ancora le coperture basse. Prova su 8 mappe (16 partenze, porte chiuse, stanze chiuse a chiave escluse): almeno il 97% dei percorsi arriva. Costo misurato: 0,8 ms per campo, 0,07 ms a frame per 24 zombie.
+- **Roadmap:** quattro preset con hardware di riferimento; estetica diversa per ogni zombie, schede da approvare.
+- **Verifiche:** 516 unit; benchmark medio su Iris Xe: 60 FPS (Stazione 13 59,2–59,3; Distretto Zero 59,7). E2E di Borgo 38/38; con i percorsi 37/38: "novità" fallita per una gara nel test (pulizia dello storage prima della fine dell'avvio), riprodotta forzando l'ordine e corretta; il test corretto è stato ripetuto da solo, la suite intera non è stata rilanciata dopo la correzione.
+- **Punti aperti:** percorsi non provati con un'orda vera in una partita completa; preset sopra il basso non misurabili su questo PC; draw call fino a 486 (Ospedale), da ridurre.

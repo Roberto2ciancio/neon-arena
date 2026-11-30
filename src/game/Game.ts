@@ -72,7 +72,8 @@ import { DynamicResolution } from './dynamicResolution'
 import { markSolidsChanged } from './solidGrid'
 import { raycastObstacles } from './collision'
 import type { CollisionObstacle } from './collision'
-import { createNavigation } from './mapGeometry'
+import { createNavigation, getMapStructures } from './mapGeometry'
+import { GroundPaths } from './groundPaths'
 import { advanceWaypoints } from './navigation'
 import type { NavigationGraph } from './navigation'
 import type { NavPoint } from './structures'
@@ -452,6 +453,8 @@ export class Game implements TouchTarget {
   private obstacles = this.mapContent.obstacles
   private doors: Door[] = this.mapContent.doors.map((door) => ({ ...door, open: false, progress: 0, breachHealth: getDoorHealth(1), breachWarned: false }))
   private navigation: NavigationGraph = createNavigation(this.map)
+  private groundPaths = new GroundPaths(getMapStructures(this.map).areas, this.map.arenaLimit)
+  private readonly detourPoint = { x: 0, z: 0 }
   private stations: Station[] = []
   private shardsCollected = 0
   private readonly particleGeometry = new THREE.BoxGeometry(0.07, 0.07, 0.07)
@@ -853,6 +856,7 @@ export class Game implements TouchTarget {
     this.obstacles = this.mapContent.obstacles
     this.doors = this.mapContent.doors.map((door) => ({ ...door, open: false, progress: 0, breachHealth: getDoorHealth(1), breachWarned: false }))
     this.navigation = createNavigation(map)
+    this.groundPaths = new GroundPaths(getMapStructures(map).areas, map.arenaLimit)
     this.scene.add(this.mapContent.group)
     this.followLights.setSources(this.mapContent.lightSources)
     this.buildStations()
@@ -2426,8 +2430,13 @@ export class Game implements TouchTarget {
       }
       advanceWaypoints(enemy.body.position, enemy.path)
       const waypoint = enemy.path[0]
-      const followingPath = waypoint !== undefined
-      const travelDirection = followingPath
+      // Muri ed edifici in mezzo: si aggirano. Una copertura bassa vicino al bersaglio invece si abbatte.
+      let detour = enemy.body.grounded && this.groundPaths.next(enemy.body.position, waypoint ?? targetPoint, enemy.radius, this.detourPoint)
+      if (detour && waypoint === undefined && sameLevel && playerDistance < 6 && !isBoss(enemy.kind) && enemy.kind !== 'leaper' && this.isCoverFirst(enemy, direction, distance)) detour = false
+      const followingPath = waypoint !== undefined || detour
+      const travelDirection = detour
+        ? this.frameVectors.travel.set(this.detourPoint.x - enemy.body.position.x, 0, this.detourPoint.z - enemy.body.position.z).normalize()
+        : waypoint !== undefined
         ? this.frameVectors.travel.set(waypoint.x - enemy.body.position.x, 0, waypoint.z - enemy.body.position.z).normalize()
         : this.frameVectors.travel.copy(direction)
       const movement = this.frameVectors.movement.copy(travelDirection)
@@ -2610,12 +2619,14 @@ export class Game implements TouchTarget {
         * (charging ? (enemy.kind === 'brute' ? BRUTE_PHASES[enemy.bossPhase].chargeSpeed : 3.2) : 1)
         * (enemy.kind === 'brute' ? BRUTE_PHASES[enemy.bossPhase].speed : 1)
       const bodyHeight = Math.min(enemy.model.height, 1.9)
-      const steering = movement.lengthSq() > 0 ? steerBody(enemy.body.position, movement, enemy.radius, bodyHeight, this.obstacles) : movement
+      // Sul percorso calcolato la sterzata locale non serve: scambierebbe un passaggio stretto per un muro.
+      const onDetour = detour && movement.dot(travelDirection) > 0.999
+      const steering = movement.lengthSq() > 0 && !onDetour ? steerBody(enemy.body.position, movement, enemy.radius, bodyHeight, this.obstacles) : movement
       const flinchSlow = 1 - enemy.flinch * 0.6
       const displacement = steering.multiplyScalar(speed * flinchSlow * delta).addScaledVector(enemy.knockback, delta)
       enemy.knockback.multiplyScalar(Math.exp(-delta * 8))
       moveBody(enemy.body, displacement, delta, enemy.radius, bodyHeight, this.obstacles, this.map.arenaLimit)
-      const facing = followingPath && !sameLevel ? travelDirection : direction
+      const facing = detour || (followingPath && !sameLevel) ? travelDirection : direction
       const targetYaw = Math.atan2(-facing.x, -facing.z)
       const yawDelta = Math.atan2(Math.sin(targetYaw - enemy.model.group.rotation.y), Math.cos(targetYaw - enemy.model.group.rotation.y))
       enemy.model.group.rotation.y += yawDelta * Math.min(1, delta * 10)
@@ -3539,6 +3550,16 @@ export class Game implements TouchTarget {
       return obstacle
     }
     return null
+  }
+
+  /** Vero se il primo solido fra lo zombie e il bersaglio è una copertura abbattibile. */
+  private isCoverFirst(enemy: Enemy, direction: THREE.Vector3, distance: number): boolean {
+    const origin = this.frameVectors.eye.copy(enemy.body.position)
+    origin.y += 0.6
+    const ray = raycastObstacles(origin, direction, distance, this.obstacles)
+    if (ray === null) return false
+    const point = this.frameVectors.aim.copy(direction).multiplyScalar(ray + 0.02).add(origin)
+    return this.obstacles.some((solid) => this.mapContent.covers.has(solid.id) && !this.destroyedCovers.has(solid.id) && solid.box.containsPoint(point))
   }
 
   private hitCover(cover: CollisionObstacle, damage: number): void {
@@ -4693,6 +4714,7 @@ export class Game implements TouchTarget {
       this.fpsFrames = 0
     }
     this.pathBudget = PATH_BUDGET_PER_FRAME
+    this.groundPaths.beginFrame(this.obstacles)
     this.frameKills = 0
     if (this.state === 'playing' || (this.state === 'paused' && this.coop)) this.update(delta)
     else if (this.state === 'menu') this.updateMenu(time)
