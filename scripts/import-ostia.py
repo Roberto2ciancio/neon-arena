@@ -21,10 +21,17 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT_GLB = ROOT / 'public/assets/maps/ostia-lido/ostia-lido.glb'
 OUT_TS = ROOT / 'src/game/ostiaLidoData.ts'
 OFFSET_Z = 22.0
-LIMIT = 55.0
+LIMIT = 70.0
 # Le collisioni fuori dal confine non servono (il confine ferma tutto); quelle a cavallo si tagliano.
 # Pezzi tolti dalla grafica: marchi reali delle aziende di trasporto (le livree restano anonime).
-DROP_MESH_PREFIX = ('Autobus_ATAC_Livrea_bus_blu',)
+DROP_MESH_PREFIX = ('Autobus_ATAC_Livrea_bus_blu',
+                    # Piazzale schematico del modello (lastra unica, recinzione e pensiline generiche):
+                    # il gioco lo ridisegna dai dati OSM reali in `ostiaPiazzale.ts`.
+                    'Piazzale_e_arredi')
+# Autobus spostati sulle corsie vere (m, assi di gioco): il rosso stava sull'isola delle fermate.
+MOVE_NODES = {'Autobus_ATAC': (0.0, 0.0, 4.0), 'COL_Autobus_ATAC': (0.0, 0.0, 4.0),
+              # Il blu stava sul marciapiede: va sulla strada di servizio davanti alla facciata.
+              'Autobus_COTRAL': (0.0, 0.0, 4.0), 'COL_Autobus_COTRAL': (0.0, 0.0, 4.0)}
 # Mesh in cui le lettere del marchio sono fuse con la carrozzeria: resta solo la scatola più grande.
 KEEP_LARGEST_BOX = ('Autobus_COTRAL_Livrea_bus_blu',)
 
@@ -51,6 +58,14 @@ def node_matrix(node):
 gltf, binary = read_glb(SRC / 'ostia-lido-centro.glb')
 nodes = gltf['nodes']
 parent = {child: index for index, node in enumerate(nodes) for child in node.get('children', [])}
+for node in nodes:
+    shift = next((v for k, v in MOVE_NODES.items() if node.get('name', '').startswith(k)), None)
+    if shift is None:
+        continue
+    if 'matrix' in node:
+        for axis in range(3): node['matrix'][12 + axis] += shift[axis]
+    else:
+        node['translation'] = [a + b for a, b in zip(node.get('translation', [0, 0, 0]), shift)]
 station = next(i for i, n in enumerate(nodes) if n.get('name') == 'Stazione_Lido_Centro')
 # Dal modello al gioco: si annulla la rotazione della stazione e si centra l'area.
 TO_GAME = np.linalg.inv(node_matrix(nodes[station]))
@@ -129,8 +144,28 @@ for index, node in enumerate(nodes):
         z0, z1 = max(zs.min(), -LIMIT), min(zs.max(), LIMIT)
         center, size, rotation = np.array([(x0 + x1) / 2, (z0 + z1) / 2]), np.array([x1 - x0, z1 - z0]), 0.0
     elif max(abs(xs).max(), abs(zs).max()) > LIMIT:
-        notes.append(f'{name}: ruotato e oltre il confine, escluso')
-        continue
+        # Ruotato e a cavallo del confine: resta la parte interna, nel verso dell'edificio, accorciata
+        # dal lato lontano finché tutti gli spigoli stanno dentro (le facciate verso il gioco restano dove sono).
+        c, s = math.cos(angle), math.sin(angle)
+        flat = game[:, [0, 2]]
+        local = np.stack([flat[:, 0] * c + flat[:, 1] * s, -flat[:, 0] * s + flat[:, 1] * c], axis=1)
+        bounds = [local[:, 0].min(), local[:, 0].max(), local[:, 1].min(), local[:, 1].max()]
+        def corners(b):
+            return [(u * c - v * s, u * s + v * c) for u in b[:2] for v in b[2:]]
+        for _ in range(400):
+            outside = [p for p in corners(bounds) if max(abs(p[0]), abs(p[1])) > LIMIT]
+            if not outside:
+                break
+            # Accorcia il lato il cui centro è più lontano dall'origine.
+            sides = [abs(bounds[0]), abs(bounds[1]), abs(bounds[2]), abs(bounds[3])]
+            k = int(np.argmax(sides))
+            bounds[k] += 0.25 if k % 2 == 0 else -0.25
+        if bounds[1] - bounds[0] < 1 or bounds[3] - bounds[2] < 1:
+            notes.append(f'{name}: ruotato e quasi tutto fuori dal confine, escluso')
+            continue
+        u, v = (bounds[0] + bounds[1]) / 2, (bounds[2] + bounds[3]) / 2
+        center, size = np.array([u * c - v * s, u * s + v * c]), np.array([bounds[1] - bounds[0], bounds[3] - bounds[2]])
+        notes.append(f'{name}: ruotato e a cavallo del confine, tenuta la parte interna {size[0]:.1f}x{size[1]:.1f}')
     solids.append(dict(id=name[4:].lower().replace('_', '-'), x=round(center[0], 3), z=round(center[1], 3), width=round(size[0], 3), depth=round(size[1], 3), minY=round(max(0.0, y0), 3), maxY=round(y1, 3), rotation=round(rotation, 5)))
 
 # Identificatori unici: i pezzi ripetuti (colonne, pilastri) prendono un numero.

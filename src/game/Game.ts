@@ -70,7 +70,10 @@ import { FrameStats } from './frameStats'
 import type { FrameSummary } from './frameStats'
 import { DynamicResolution } from './dynamicResolution'
 import { markSolidsChanged } from './solidGrid'
-import { footprintContains, raycastObstacles } from './collision'
+import { createSolid, footprintContains, raycastObstacles } from './collision'
+import { insideTrain, isLethal, trainStateAt } from './trainSchedule'
+import { createTrainModel, poseTrain } from './trains'
+import type { TrainModel } from './trains'
 import type { CollisionObstacle } from './collision'
 import { createNavigation, getMapStructures } from './mapGeometry'
 import { GroundPaths } from './groundPaths'
@@ -450,6 +453,10 @@ export class Game implements TouchTarget {
   private map: MapDefinition = STATION_13
   private mapContent = buildMap(withHorrorTheme(this.map), HORROR_LIGHTING)
   /** Modello della mappa arrivato a partita iniziata: si aggiunge alla scena. */
+  /** Treno della mappa (Metromare a Ostia): modello, solido durante la sosta, corse già annunciate. */
+  private train: TrainModel | null = null
+  private trainSolid: CollisionObstacle | null = null
+  private trainSounds = { arrive: -1, depart: -1, doors: -1, hit: -1, rumble: 0 }
   private readonly stopModelUpdates = onMapModelLoaded(() => {
     if (attachMapModel(this.mapContent, withHorrorTheme(this.map))) this.setGraphicsQuality(this.graphicsQuality)
   })
@@ -659,6 +666,7 @@ export class Game implements TouchTarget {
     this.scene.add(...this.followLights.lights)
     this.followLights.setSources(this.mapContent.lightSources)
     this.buildStations()
+    this.buildTrain()
     this.bindEvents()
     this.resize()
     this.animationId = requestAnimationFrame(this.animate)
@@ -865,6 +873,7 @@ export class Game implements TouchTarget {
     this.scene.add(this.mapContent.group)
     this.followLights.setSources(this.mapContent.lightSources)
     this.buildStations()
+    this.buildTrain()
     this.setGraphicsQuality(this.graphicsQuality)
   }
 
@@ -1335,6 +1344,13 @@ export class Game implements TouchTarget {
     this.toxicCloudMesh.position.copy(this.camera.position).addScaledVector(forward, 14).setY(0)
     this.supplyCrate.position.copy(this.camera.position).addScaledVector(forward, 7).setY(0)
     this.beacon.position.copy(this.camera.position).addScaledVector(forward, 8).setY(0)
+    // Il treno compare solo a partita avviata: i suoi materiali si compilano adesso.
+    const train = this.train?.group
+    const trainPose = train ? { visible: train.visible, position: train.position.clone() } : null
+    if (train) {
+      train.visible = true
+      train.position.copy(this.camera.position).addScaledVector(forward, 30).setY(0)
+    }
     this.renderer.compile(this.scene, this.camera)
     this.renderer.shadowMap.needsUpdate = true
     // Anche i passaggi di composizione (si attivano solo in partita) vanno compilati qui.
@@ -1343,6 +1359,10 @@ export class Game implements TouchTarget {
     this.pipeline.render()
     this.pipeline.setCompositing(compositing)
     restoreGore()
+    if (train && trainPose) {
+      train.visible = trainPose.visible
+      train.position.copy(trainPose.position)
+    }
     this.beacon.visible = beaconVisible
     this.supplyCrate.visible = crateVisible
     this.toxicCloudMesh.visible = cloudVisible
@@ -2762,6 +2782,78 @@ export class Game implements TouchTarget {
           this.removeProjectile(index)
         }
       }
+    }
+  }
+
+  private buildTrain(): void {
+    this.train = this.map.trains ? createTrainModel(this.map.trains) : null
+    // Il modello vive nel gruppo della mappa: sparisce con lei al cambio di mappa.
+    if (this.train) this.mapContent.group.add(this.train.group)
+    this.trainSolid = null
+    this.trainSounds = { arrive: -1, depart: -1, doors: -1, hit: -1, rumble: 0 }
+  }
+
+  /** Treni: posa dall'orario, solido durante la sosta, suoni, chi resta sui binari viene travolto. */
+  private updateTrain(delta: number): void {
+    const line = this.map.trains
+    if (!line || !this.train) return
+    const state = trainStateAt(line, this.elapsed)
+    poseTrain(this.train, state)
+    const dwelling = state?.phase === 'dwelling'
+    if (dwelling && !this.trainSolid) {
+      const z = state.track.z
+      this.trainSolid = createSolid('treno', -line.length / 2, 0, z - line.width / 2, line.length / 2, 3.8, z + line.width / 2)
+      this.obstacles.push(this.trainSolid)
+      markSolidsChanged(this.obstacles)
+    } else if (!dwelling && this.trainSolid) {
+      const index = this.obstacles.indexOf(this.trainSolid)
+      if (index >= 0) this.obstacles.splice(index, 1)
+      markSolidsChanged(this.obstacles)
+      this.trainSolid = null
+    }
+    if (!state) return
+    const player = this.controller.body.position
+    // Il suono parte dal punto del treno più vicino al giocatore.
+    const near = new THREE.Vector3(THREE.MathUtils.clamp(player.x, state.center - line.length / 2, state.center + line.length / 2), 2, state.track.z)
+    const front = new THREE.Vector3(state.center + state.track.direction * line.length / 2, 2.5, state.track.z)
+    if (state.phase === 'arriving' && this.trainSounds.arrive !== state.run) {
+      this.trainSounds.arrive = state.run
+      this.audio.playAt('trainHorn', front, this.player, this.yaw)
+    }
+    if (dwelling && state.doors > 0 && this.trainSounds.doors !== state.run) {
+      this.trainSounds.doors = state.run
+      this.audio.playAt('trainChime', near, this.player, this.yaw)
+    }
+    if (state.phase === 'departing' && this.trainSounds.depart !== state.run) {
+      this.trainSounds.depart = state.run
+      this.audio.playAt('trainChime', near, this.player, this.yaw)
+    }
+    this.trainSounds.rumble -= delta
+    if (Math.abs(state.speed) > 0.5 && this.trainSounds.rumble <= 0) {
+      this.trainSounds.rumble = 0.45
+      this.audio.playAt('trainRumble', near, this.player, this.yaw)
+    }
+    if (!isLethal(state)) return
+    if (this.trainSounds.hit !== state.run && this.invulnerability <= 0 && insideTrain(line, state, player.x, player.y, player.z)) {
+      this.trainSounds.hit = state.run
+      // Lo scudo non ferma un treno: il danno lo attraversa.
+      this.damagePlayer(85 + this.shield)
+      this.cameraShake = 1
+      // Sbalzato sulla banchina più vicina (i binari sono a 3 m dai bordi).
+      player.z = state.track.z + (player.z >= state.track.z ? 1 : -1) * 3.4
+      player.y = Math.max(player.y, 0.8)
+    }
+    if (this.coopRole === 'client') return
+    for (let index = this.enemies.length - 1; index >= 0; index -= 1) {
+      const enemy = this.enemies[index]!
+      if (isBoss(enemy.kind) || enemy.miniboss) continue
+      const position = enemy.body.position
+      if (!insideTrain(line, state, position.x, position.y, position.z)) continue
+      enemy.health = -enemy.maxHealth * 3
+      enemy.lastCause = 'explosion'
+      enemy.lastHitBy = null
+      enemy.lastHitDir.set(Math.sign(state.speed), 0, position.z >= state.track.z ? 0.4 : -0.4).normalize()
+      this.killEnemy(index)
     }
   }
 
@@ -4670,6 +4762,7 @@ export class Game implements TouchTarget {
     this.updateProjectiles(delta)
     this.updateShockwaves(delta)
     this.updateHazards(delta)
+    this.updateTrain(delta)
     if (this.state !== 'playing') return
     this.updatePickups(delta)
     this.updateMedkits(delta)

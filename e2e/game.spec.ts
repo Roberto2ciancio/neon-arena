@@ -1756,3 +1756,31 @@ test('Ostia Lido: il modello arriva e dai binari si sale sulla banchina per i gr
   expect(await feetY()).toBeCloseTo(0.75, 1)
   expect(errors).toEqual([])
 })
+
+test('Ostia Lido: il Metromare travolge chi resta sul binario e lo sbalza sulla banchina', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.addInitScript(() => {
+    window.localStorage.setItem('neon-arena:graphics:v1', 'low')
+    window.localStorage.setItem('neon-arena:tutorial:v1', JSON.stringify({ seen: [], enabled: false }))
+  })
+  await page.goto('/')
+  await page.locator('[data-map="ostia-lido"]').click()
+  await page.getByRole('button', { name: 'INIZIA RUN' }).click()
+  await expect(page.locator('#app')).toHaveAttribute('data-state', 'playing')
+  type Debug = { game: { clearEntities: () => void; elapsed: number; health: number; debugPlace: (x: number, y: number, z: number, yaw: number, pitch: number) => void; controller: { body: { position: { x: number; y: number; z: number } } } } }
+  // Sul binario A, dove il muso del treno che entra da est (primo arrivo a 50 s di partita) arriva al
+  // primo frame: a 54 s il centro è a x ≈ 97 e il muso a x ≈ 43. Non si dipende da quanto corre il tempo di gioco.
+  const before = await page.evaluate(() => {
+    const game = (window as unknown as { __neonArena: Debug }).__neonArena.game
+    game.clearEntities()
+    game.debugPlace(45, 0, -16, Math.PI / 2, 0)
+    game.elapsed = 54
+    return game.health
+  })
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __neonArena: Debug }).__neonArena.game.health), { timeout: 10000 }).toBeLessThan(before)
+  const z = await page.evaluate(() => (window as unknown as { __neonArena: Debug }).__neonArena.game.controller.body.position.z)
+  // Fuori dalla sagoma del treno, su una delle due banchine accanto al binario.
+  expect(Math.abs(z + 16)).toBeGreaterThan(3)
+  expect(errors).toEqual([])
+})

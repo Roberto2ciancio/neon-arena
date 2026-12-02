@@ -6,6 +6,8 @@ import { addLightShafts, createEmbers, EMBER_HEIGHT } from './atmosphere'
 import { COVER } from './enemyTactics'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { buildStreetDressing } from './streetDressing'
+import { buildShops } from './shops'
 import type { CollisionObstacle } from './collision'
 import type { MapDefinition, MapDoorDefinition, MapObstacleDefinition } from './maps'
 import { createDoorSolid, createStaticSolids, getMapStructures, getMapUnderground } from './mapGeometry'
@@ -353,6 +355,8 @@ export function buildMap(map: MapDefinition, lighting: MapLighting = DEFAULT_LIG
   if (!map.model) group.add(lighting.overcastSky ? createRuinedSkyline(map) : createSkyline(map))
   const model = map.model ? createMapModel(map, underground.openings) : null
   if (model) group.add(model)
+  if (map.dressing) group.add(buildStreetDressing(map.dressing, underground.openings))
+  if (map.shops) group.add(buildShops(map.shops))
 
   const groundSize = map.arenaLimit * 2 + 9
   const village = theme.surface === 'village'
@@ -409,6 +413,8 @@ export function buildMap(map: MapDefinition, lighting: MapLighting = DEFAULT_LIG
       for (let index = 0; index < pieces; index += 1) {
         const along = -boundary + (index + 0.5) * (boundary * 2 / pieces)
         const length = boundary * 2 / pieces
+        // Varchi nel muro di confine dove passano i treni.
+        if (vertical && map.trains?.tracks.some((track) => Math.abs(track.z - along) < length / 2 + 2)) continue
         kitTransform(piece, vertical
           ? { x: side * boundary, z: along, width: 0.35, height: 3.4, depth: length }
           : { x: along, z: side * boundary, width: length, height: 3.4, depth: 0.35 })
@@ -420,6 +426,7 @@ export function buildMap(map: MapDefinition, lighting: MapLighting = DEFAULT_LIG
       }
     }
   }
+  boundaryWall.count = boundaryIndex
   boundaryWall.instanceMatrix.needsUpdate = true
   group.add(boundaryWall)
 

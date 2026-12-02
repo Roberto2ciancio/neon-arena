@@ -2,6 +2,13 @@ import { UNDERGROUND_STAIR_WIDTH } from './underground'
 import type { UndergroundDefinition } from './underground'
 import { OSTIA_MODEL_URL, OSTIA_SOLIDS } from './ostiaLidoData'
 import type { ModelSolid } from './ostiaLidoData'
+import { OSTIA_PARKED_CARS, OSTIA_PIAZZALE } from './ostiaPiazzale'
+import { streetDressingSolids } from './streetDressingData'
+import type { StreetDressing } from './streetDressingData'
+import { OSTIA_SHOPS } from './ostiaShops'
+import { shopDoorPlacement, shopSolids } from './shopsData'
+import type { ShopDefinition } from './shopsData'
+import type { TrainLine } from './trainSchedule'
 import { MYSTERY_BOX_COST } from './mysteryBox'
 import { fromFootprint } from './orientation'
 import { getDoorPoints, DOOR_OPENING, GROUND_AREA } from './structures'
@@ -132,6 +139,12 @@ export interface MapDefinition {
   /** Piani rialzati calpestabili fuori dagli edifici (banchine, atri), con i collegamenti a gradini. */
   levels?: readonly MapLevel[]
   levelLinks?: readonly MapLevelLink[]
+  /** Arredo stradale ricostruito (superfici, segnaletica, pensiline...): grafica; le collisioni sono negli ostacoli. */
+  dressing?: StreetDressing
+  /** Negozi: botteghe percorribili e vetrine di facciata (grafica in `shops.ts`, collisioni negli ostacoli). */
+  shops?: readonly ShopDefinition[]
+  /** Treni che attraversano la mappa e sostano in stazione. */
+  trains?: TrainLine
 }
 
 export interface MapModel {
@@ -983,6 +996,7 @@ const OSTIA_PLATFORMS = [
   { id: 'banchina-3', north: -36.75, south: -31.25 },
 ] as const
 const OSTIA_CROSSINGS = [-46, -12, 46]
+const OSTIA_LIMIT = 70
 
 /** Due gradini da 0,25 m contro il bordo della banchina; `outward` è il verso dal bordo al binario. */
 function platformSteps(id: string, x: number, edge: number, outward: 1 | -1): { obstacles: MapObstacleDefinition[]; link: MapLevelLink } {
@@ -1000,7 +1014,7 @@ const OSTIA_STEPS = [
     ...(index > 0 ? [platformSteps(`${platform.id}/sud${x}`, x, platform.south, 1)] : []),
   ])),
   // Prima banchina: dal piazzale, oltre i due annessi.
-  platformSteps('banchina-1/ovest', -50, -7, 1),
+  platformSteps('banchina-1/ovest', -60, -7, 1),
   platformSteps('banchina-1/est', 50, -7, 1),
 ]
 
@@ -1022,12 +1036,6 @@ const OSTIA_UNDERPASS: UndergroundDefinition = {
   ],
 }
 
-/** Prefabbricati del piazzale: biglietteria provvisoria e presidio sanitario. */
-const OSTIA_BUILDINGS: BuildingDefinition[] = [
-  { id: 'biglietteria', kind: 'building', x: -36, z: 34, width: 10, depth: 7, floors: 1, doors: ['north'], style: 'industrial' },
-  { id: 'presidio', kind: 'building', x: 38, z: 38, width: 9, depth: 8, floors: 1, doors: ['north'], style: 'concrete' },
-]
-
 export const OSTIA_LIDO: MapDefinition = {
   id: 'ostia-lido',
   name: 'Ostia Lido',
@@ -1037,19 +1045,19 @@ export const OSTIA_LIDO: MapDefinition = {
     hemisphereSky: 0xa9b8c8, hemisphereGround: 0x15130f, keyLight: 0xffd2a0, keyIntensity: 2.8, rimLight: 0x6f8fb0, rimIntensity: 0.7,
     ground: ['#2a2b2c', '#3c3e40'], weather: 'drizzle', particles: 0x9fb2c0,
   },
-  arenaLimit: 55,
+  arenaLimit: OSTIA_LIMIT,
   playerSpawn: { x: 0, z: 26 },
-  enemySpawnRadius: 54,
-  extraction: { x: -20, z: 42 },
-  generator: { x: 20, z: 40 },
+  enemySpawnRadius: OSTIA_LIMIT - 1,
+  extraction: { x: -20, z: 38 },
+  generator: { x: 13, z: 39 },
   model: { url: OSTIA_MODEL_URL, solids: OSTIA_SOLIDS },
   levels: [
     { id: 'atrio', y: ATRIUM_FLOOR, minX: -29.5, maxX: 29.5, minZ: -6.6, maxZ: 4 },
-    ...OSTIA_PLATFORMS.map((platform) => ({ id: platform.id, y: PLATFORM_TOP, minX: -55, maxX: 55, minZ: platform.north, maxZ: platform.south })),
+    ...OSTIA_PLATFORMS.map((platform) => ({ id: platform.id, y: PLATFORM_TOP, minX: -OSTIA_LIMIT, maxX: OSTIA_LIMIT, minZ: platform.north, maxZ: platform.south })),
     // Le banchine attraversano tutta l'area: binari e lato nord sono terreno separato dal piazzale.
-    { id: 'binario-a', y: 0, minX: -55, maxX: 55, minZ: -19, maxZ: -13 },
-    { id: 'binario-b', y: 0, minX: -55, maxX: 55, minZ: -31.25, maxZ: -25 },
-    { id: 'lato-nord', y: 0, minX: -55, maxX: 55, minZ: -55, maxZ: -36.75 },
+    { id: 'binario-a', y: 0, minX: -OSTIA_LIMIT, maxX: OSTIA_LIMIT, minZ: -19, maxZ: -13 },
+    { id: 'binario-b', y: 0, minX: -OSTIA_LIMIT, maxX: OSTIA_LIMIT, minZ: -31.25, maxZ: -25 },
+    { id: 'lato-nord', y: 0, minX: -OSTIA_LIMIT, maxX: OSTIA_LIMIT, minZ: -OSTIA_LIMIT, maxZ: -36.75 },
   ],
   levelLinks: [
     // Gradini dell'ingresso ai lati del pilastro centrale.
@@ -1059,8 +1067,20 @@ export const OSTIA_LIDO: MapDefinition = {
     ...[-20, 0, 20].map((x) => ({ id: `atrio-banchina${x}`, from: 'atrio', to: 'banchina-1', a: { x, z: -5 }, b: { x, z: -10 } })),
     ...OSTIA_STEPS.map((steps) => steps.link),
   ],
-  buildings: OSTIA_BUILDINGS,
+  buildings: [],
   underground: [OSTIA_UNDERPASS],
+  dressing: OSTIA_PIAZZALE,
+  shops: OSTIA_SHOPS,
+  // Metromare (Roma–Lido): convogli da 6 casse, 108 m, che fermano a Lido Centro. Nella realtà ne
+  // passa uno ogni 15 minuti; in partita uno ogni due minuti e mezzo, alternando i due binari.
+  trains: {
+    tracks: [
+      { id: 'binario-a', z: -16, direction: -1 },
+      { id: 'binario-b', z: -28.125, direction: 1 },
+    ],
+    length: 108, width: 2.83, period: 150, firstAt: 50, dwell: 20, entrySpeed: 15, departAcceleration: 0.9,
+    reach: OSTIA_LIMIT + 54 + 30,
+  },
   obstacles: [
     // Gradini al posto della rampa d'ingresso (il modello la disegna inclinata).
     { id: 'ingresso-basso', x: 0, z: 7.75, width: 8, height: 0.29, depth: 2.5, style: 'step' },
@@ -1068,32 +1088,32 @@ export const OSTIA_LIDO: MapDefinition = {
     ...OSTIA_STEPS.flatMap((steps) => steps.obstacles),
     // Arredi dell'atrio disegnati dal modello: qui solo la collisione.
     { id: 'edicola-atrio', x: 16, z: -4, width: 7, height: 3.7, depth: 2.4, style: 'model' },
-    // Piazzale: barricate e mezzi lasciati dall'evacuazione.
-    { id: 'barricata-piazzale', x: -8, z: 32, width: 4, height: 1, depth: 0.6, style: 'cover', rotation: 0.2 },
-    { id: 'barricata-est', x: 24, z: 14, width: 0.6, height: 1, depth: 4, style: 'cover', rotation: -0.3 },
-    { id: 'auto-piazzale', x: -26, z: 22, width: 4.6, height: 1.5, depth: 2.2, style: 'car', rotation: 0.4 },
-    { id: 'auto-viale', x: 30, z: 47, width: 4.6, height: 1.5, depth: 2.2, style: 'car', rotation: -0.2 },
+    // Piazzale ricostruito da OpenStreetMap: arredi (collisioni) e auto in sosta.
+    ...streetDressingSolids(OSTIA_PIAZZALE),
+    ...shopSolids(OSTIA_SHOPS),
+    ...OSTIA_PARKED_CARS.map((car): MapObstacleDefinition => ({ id: car.id, x: car.x, z: car.z, width: 'alongZ' in car ? 2.2 : 4.6, height: 1.5, depth: 'alongZ' in car ? 4.6 : 2.2, style: 'car' })),
+    // Lato nord, oltre i binari: deposito del cantiere della linea.
     { id: 'container-nord', x: -30, z: -46, width: 6, height: 2.6, depth: 2.4, style: 'container', rotation: 0.1 },
-    ...crateStack('casse-piazzale', 6, 36),
     ...crateStack('casse-nord', 24, -44, false),
-    ...barrels('fusti-generatore', 24, 44),
     ...barrels('fusti-banchina', -38, -46),
     { id: 'sacchi-nord', x: -10, z: -45, width: 3.4, height: 1, depth: 0.7, style: 'sandbags' },
   ],
   doors: [
     { id: 'sottopasso-nord', x: 12, z: -48.45, width: UNDERGROUND_STAIR_WIDTH + 0.2, depth: 0.36, height: 2.5, cost: 12, underground: { id: 'sottopasso', entrance: 1 } },
-    buildingDoor('biglietteria-porta', OSTIA_BUILDINGS[0]!, 'north', 10),
-    buildingDoor('presidio-porta', OSTIA_BUILDINGS[1]!, 'north', 8),
+    // Saracinesche delle botteghe dell'atrio (dentro, l'arma premium e le munizioni).
+    // Alte fino all'architrave (piano dell'atrio + 2,3 m), sotto l'insegna.
+    { id: 'tabacchi-saracinesca', ...shopDoorPlacement(OSTIA_SHOPS[0]!), height: ATRIUM_FLOOR + 2.3, cost: 10 },
+    { id: 'biglietteria-saracinesca', ...shopDoorPlacement(OSTIA_SHOPS[1]!), height: ATRIUM_FLOOR + 2.3, cost: 8 },
   ],
   stations: [
-    weapon('station-piazzale', 'smg-9', 8, 0, 28),
-    weapon('station-atrio', 'r-44', -12, ATRIUM_FLOOR, -1),
+    weapon('station-piazzale', 'smg-9', 4, 0, 25.6),
+    weapon('station-atrio', 'r-44', -21, ATRIUM_FLOOR, 1),
     weapon('station-banchina-1', 'sg-6', -30, PLATFORM_TOP, -10),
     weapon('station-banchina-2', 'dmr-3', 20, PLATFORM_TOP, -22),
     weapon('station-banchina-3', 'lmg-75', -20, PLATFORM_TOP, -34),
     weapon('station-sottopasso', 'ak-74r', 12, -4.2, -20),
     weapon('station-nord', 'vx-45', 34, 0, -46),
-    { ...weapon('station-biglietteria', 'br-3', -36, 0, 34), premium: true },
+    { ...weapon('station-tabacchi', 'br-3', -14, ATRIUM_FLOOR, -4.3), premium: true },
     { id: 'station-box', kind: 'box', x: 12, y: -4.2, z: -32, cost: STATION_COSTS.box },
     { id: 'station-ammo', kind: 'ammo', x: -6, y: 0, z: 13, cost: STATION_COSTS.ammo },
     { id: 'station-medkit', kind: 'medkit', x: 8, y: ATRIUM_FLOOR, z: 0, cost: STATION_COSTS.medkit },
@@ -1102,8 +1122,8 @@ export const OSTIA_LIDO: MapDefinition = {
     // Banchine: panche spostate e carrelli dei bagagli.
     prop('bench', -40, -10, 1.57, PLATFORM_TOP), prop('bench', 30, -10.5, 1.4, PLATFORM_TOP), prop('bench', -8, -22, 1.57, PLATFORM_TOP), prop('bench', 38, -22, 1.7, PLATFORM_TOP),
     prop('bench', 4, -34, 1.57, PLATFORM_TOP), prop('cart', -24, -21.5, 0.3, PLATFORM_TOP), prop('cart', 28, -33.5, -0.4, PLATFORM_TOP),
-    // Presidio sanitario improvvisato davanti alla stazione.
-    prop('gurney', 30, 30, 0.2), prop('gurney', 33, 31.5, 1.3), prop('iv-stand', 31.5, 29, 0), prop('wheelchair', 27, 33, 2.4),
+    // Panchine della piazza sotto i pini.
+    prop('bench', -36, 38.6, 0, 0.12), prop('bench', 0, 38.6, 0, 0.12), prop('bench', 26, 38.6, 0, 0.12),
     // Atrio e sottopassaggio.
     prop('bench', -22, 0, 0, ATRIUM_FLOOR), prop('cart', 10.5, -40, 0.2, -4.2), prop('gurney', 14, 0, 1.5, -4.2),
   ],
@@ -1111,7 +1131,7 @@ export const OSTIA_LIDO: MapDefinition = {
     { id: 'tabellone-partenze', x: 0, y: ATRIUM_FLOOR, z: -3 },
     { id: 'tornelli-sottopasso', x: 12, y: -4.2, z: -8 },
     { id: 'cabina-capostazione', x: 40, y: PLATFORM_TOP, z: -34 },
-    { id: 'navetta-bus', x: -12, y: 0, z: 20 },
+    { id: 'navetta-bus', x: -12, y: 0, z: 17.6 },
   ],
 }
 

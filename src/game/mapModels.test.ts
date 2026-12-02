@@ -67,14 +67,20 @@ describe('modello di Ostia Lido', () => {
     expect(names.some((name) => name.startsWith('COL_') || name.startsWith('Spawn_'))).toBe(false)
     // Il logo dell'azienda di trasporto è tolto: le livree restano anonime.
     expect(names.some((name) => name.includes('ATAC_Livrea_bus_blu'))).toBe(false)
+    // Il piazzale schematico del modello è sostituito da quello ricostruito dai dati OSM.
+    expect(names.some((name) => name.startsWith('Piazzale_e_arredi'))).toBe(false)
     expect(json.images.every((image) => image.mimeType === 'image/jpeg')).toBe(true)
   })
 
   it('le collisioni del modello stanno dentro il confine', () => {
     for (const solid of OSTIA_LIDO.model!.solids) {
-      const reach = solid.rotation === 0 ? { x: solid.width / 2, z: solid.depth / 2 } : { x: Math.hypot(solid.width, solid.depth) / 2, z: Math.hypot(solid.width, solid.depth) / 2 }
-      expect(Math.abs(solid.x) + reach.x, solid.id).toBeLessThanOrEqual(OSTIA_LIDO.arenaLimit + 0.01)
-      expect(Math.abs(solid.z) + reach.z, solid.id).toBeLessThanOrEqual(OSTIA_LIDO.arenaLimit + 0.01)
+      // Spigoli veri del rettangolo ruotato (stesso verso di Object3D.rotation.y).
+      const c = Math.cos(solid.rotation)
+      const s = Math.sin(solid.rotation)
+      for (const u of [-solid.width / 2, solid.width / 2]) for (const v of [-solid.depth / 2, solid.depth / 2]) {
+        expect(Math.abs(solid.x + u * c + v * s), solid.id).toBeLessThanOrEqual(OSTIA_LIDO.arenaLimit + 0.01)
+        expect(Math.abs(solid.z - u * s + v * c), solid.id).toBeLessThanOrEqual(OSTIA_LIDO.arenaLimit + 0.01)
+      }
     }
     expect(new Set(OSTIA_LIDO.model!.solids.map((solid) => solid.id)).size).toBe(OSTIA_LIDO.model!.solids.length)
   })

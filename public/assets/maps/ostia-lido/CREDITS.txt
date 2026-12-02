@@ -38,5 +38,9 @@ INFORMAZIONI STORICHE E FUNZIONALI
 https://it.wikipedia.org/wiki/Stazione_di_Lido_di_Ostia_Centro
 
 MODIFICHE PER NEON ARENA
-Il modello è stato adattato per il gioco con scripts/import-ostia.py: rimossi i nodi di collisione e di spawn, rimosso il logo dell'azienda di trasporto dall'autobus, texture ricompresse in JPEG, modello ruotato e spostato nel sistema di coordinate della mappa. Le collisioni sono state convertite in dati del gioco; la rampa d'ingresso è sostituita da gradini.
+Il modello è stato adattato per il gioco con scripts/import-ostia.py: rimossi i nodi di collisione e di spawn, rimossi i marchi delle aziende di trasporto dagli autobus (logo e lettere), rimosso il piazzale schematico (lastra, recinzione e pensiline generiche), autobus spostati sulle corsie, texture ricompresse in JPEG, modello ruotato e spostato nel sistema di coordinate della mappa. Le collisioni sono state convertite in dati del gioco; la rampa d'ingresso è sostituita da gradini.
 Il modello adattato resta distribuito con licenza CC BY-SA 4.0.
+
+PIAZZALE, NEGOZI E TRENI (NEON ARENA)
+Il piazzale (strade, isole, fermate, posteggio taxi, giardino, bagni pubblici) e i negozi con i loro nomi sono ricostruiti dai dati OpenStreetMap, © OpenStreetMap contributors, licenza ODbL 1.0 (https://www.openstreetmap.org/copyright). Le insegne riportano i nomi delle attività come registrati in OpenStreetMap; i marchi delle catene non sono usati.
+Il treno è un modello procedurale originale ispirato ai convogli CAF MA300 della ferrovia Roma–Lido (Metromare), senza loghi né marchi.

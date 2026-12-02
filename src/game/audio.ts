@@ -9,6 +9,7 @@ export type SoundName =
   | 'dry' | 'reloadOut' | 'reloadIn' | 'shell' | 'melee' | 'meleeHit' | 'switch' | 'explosion'
   | 'groan' | 'groanBig' | 'powerUp' | 'reloadRack' | 'shellLoad' | 'heartbeat' | 'heal' | 'acidCharge' | 'headPop' | 'bodyFall' | 'execution' | 'combo' | 'lastRound'
   | 'airJump' | 'slam' | 'grapple' | 'jetpack'
+  | 'trainHorn' | 'trainRumble' | 'trainChime'
 
 /** Voci contemporanee massime: oltre, i suoni nuovi vengono saltati per non saturare CPU e mix. */
 const MAX_VOICES = 48
@@ -256,6 +257,23 @@ export class GameAudio {
       case 'grapple':
         this.click(2200, 0.03, options)
         this.noise({ type: 'bandpass', frequency: 1800, gain: 0.16, decay: 0.3, q: 4, sweepTo: 700 }, { ...options, delay: 0.03 })
+        break
+      case 'trainHorn':
+        // Tromba bitonale del treno che entra in stazione.
+        this.tone(330, 326, 1.3, 'sawtooth', 0.11, { ...options, reverb: 0.35 }, 1600)
+        this.tone(415, 410, 1.3, 'sawtooth', 0.09, { ...options, reverb: 0.35 }, 1600)
+        this.tone(330, 326, 0.9, 'sawtooth', 0.1, { ...options, delay: 1.5, reverb: 0.35 }, 1600)
+        break
+      case 'trainRumble':
+        // Rotolamento sulle rotaie: rombo basso e il colpo dei giunti.
+        this.noise({ type: 'lowpass', frequency: 170, gain: 0.32, decay: 0.55 }, options)
+        this.noise({ type: 'bandpass', frequency: 900, gain: 0.08, decay: 0.08, q: 2 }, { ...options, delay: 0.2 })
+        break
+      case 'trainChime':
+        // Segnale di porte in apertura e chiusura.
+        this.tone(880, 880, 0.22, 'sine', 0.09, options)
+        this.tone(698, 698, 0.22, 'sine', 0.09, { ...options, delay: 0.26 })
+        this.tone(587, 587, 0.34, 'sine', 0.09, { ...options, delay: 0.52 })
         break
       case 'jetpack':
         this.noise({ type: 'lowpass', frequency: 520, gain: 0.25, decay: 0.18 }, options)
