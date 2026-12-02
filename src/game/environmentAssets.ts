@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { markSharedAssetResources } from './assetResources'
+import { assetUrl } from './assetUrl'
 
 export type EnvironmentModelKind = 'wooden_military_crate' | 'barrel_03' | 'covered_car'
 
@@ -11,7 +12,7 @@ const assets = new Map<EnvironmentModelKind, GLTF>()
 export async function loadEnvironmentAssets(): Promise<void> {
   const loader = new GLTFLoader()
   await Promise.all((['wooden_military_crate', 'barrel_03', 'covered_car'] as const).map(async (kind) => {
-    const asset = await loader.loadAsync(`/assets/models/${kind}/scene.gltf`)
+    const asset = await loader.loadAsync(assetUrl(`assets/models/${kind}/scene.gltf`))
     markSharedAssetResources(asset.scene)
     assets.set(kind, asset)
   }))

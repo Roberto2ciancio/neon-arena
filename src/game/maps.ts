@@ -1,6 +1,7 @@
 import { UNDERGROUND_STAIR_WIDTH } from './underground'
 import type { UndergroundDefinition } from './underground'
 import { OSTIA_MODEL_URL, OSTIA_SOLIDS } from './ostiaLidoData'
+import { assetUrl } from './assetUrl'
 import type { ModelSolid } from './ostiaLidoData'
 import { OSTIA_PARKED_CARS, OSTIA_PIAZZALE } from './ostiaPiazzale'
 import { streetDressingSolids } from './streetDressingData'
@@ -1050,7 +1051,7 @@ export const OSTIA_LIDO: MapDefinition = {
   enemySpawnRadius: OSTIA_LIMIT - 1,
   extraction: { x: -20, z: 38 },
   generator: { x: 13, z: 39 },
-  model: { url: OSTIA_MODEL_URL, solids: OSTIA_SOLIDS },
+  model: { url: assetUrl(OSTIA_MODEL_URL), solids: OSTIA_SOLIDS },
   levels: [
     { id: 'atrio', y: ATRIUM_FLOOR, minX: -29.5, maxX: 29.5, minZ: -6.6, maxZ: 4 },
     ...OSTIA_PLATFORMS.map((platform) => ({ id: platform.id, y: PLATFORM_TOP, minX: -OSTIA_LIMIT, maxX: OSTIA_LIMIT, minZ: platform.north, maxZ: platform.south })),

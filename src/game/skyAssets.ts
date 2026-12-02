@@ -1,14 +1,15 @@
 import * as THREE from 'three'
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js'
 import type { MapTheme } from './maps'
+import { assetUrl } from './assetUrl'
 
 const skies = new Map<'sunset' | 'night', THREE.Texture>()
 
 export async function loadSkyAssets(): Promise<void> {
   const loader = new RGBELoader()
   const [sunset, night] = await Promise.all([
-    loader.loadAsync('/assets/sky/sunset.hdr'),
-    loader.loadAsync('/assets/sky/night.hdr'),
+    loader.loadAsync(assetUrl('assets/sky/sunset.hdr')),
+    loader.loadAsync(assetUrl('assets/sky/night.hdr')),
   ])
   for (const [name, texture] of [['sunset', sunset], ['night', night]] as const) {
     texture.mapping = THREE.EquirectangularReflectionMapping

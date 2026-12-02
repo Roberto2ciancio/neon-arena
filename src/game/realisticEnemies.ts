@@ -5,6 +5,7 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import type { EnemyKind } from './types'
 import type { EnemyModel } from './models'
 import { applyZombieVariant, ZOMBIE_VARIANTS } from './zombieVariants'
+import { assetUrl } from './assetUrl'
 
 const RUNTIME_KEY = 'realisticZombie'
 const ONE_SHOT_CLIPS = new Set(['SPAWN', 'ATK', 'ATK_HEAD', 'HIT', 'DEAD'])
@@ -39,7 +40,7 @@ let asset: GLTF | null = null
 
 export async function loadRealisticEnemyAsset(): Promise<void> {
   if (asset) return
-  asset = await new GLTFLoader().loadAsync('/assets/zombie/scene.gltf')
+  asset = await new GLTFLoader().loadAsync(assetUrl('assets/zombie/scene.gltf'))
 }
 
 /**

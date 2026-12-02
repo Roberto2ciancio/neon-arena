@@ -157,3 +157,8 @@ Storico delle attività su Neon Arena, spostato da `CLAUDE.md` il 2026-11-23 per
 - Segnalazione dell'utente: "i tornelli non ci sono più". Il tornello del modello a x −4,5 era finito dentro la stanza della biglietteria; nessuno dei quattro aveva collisione.
 - `ostiaShops.ts`: biglietteria spostata a x −8,1 (fra tabaccaio e varchi). `maps.ts`: solidi `tornello-1..4` (0,35 × 1,4 m) a z −5,6. `mapModels.test.ts`: due test (nessuna stanza di negozio copre un tornello, ogni tornello ha collisione), visti fallire prima della correzione.
 - **Verifiche:** 561 unit verdi; E2E di Ostia 2/2; schermata dell'atrio con i quattro varchi visibili.
+
+## 2026-12-02 — Pubblicazione del ramo 3D: percorsi dei file sotto la base di Pages
+
+- Prima del push: i caricamenti di modelli, texture, cielo, armi, zombie e mappa di Ostia usavano `/assets/...` assoluti, che su GitHub Pages (base `/neon-arena/`) davano 404. Nuovo `src/game/assetUrl.ts` (`import.meta.env.BASE_URL`) usato in `environmentAssets.ts`, `realisticEnemies.ts`, `skyAssets.ts`, `textureAssets.ts`, `weaponAssets.ts`, `maps.ts`; `assetUrl.test.ts` (helper e divieto di `/assets/` scritti a mano, visto fallire sui 5 file); `src/node-fs.d.ts` con `readdirSync` e `readFileSync` utf8.
+- **Verifiche:** 563 unit, build e build:pages verdi; anteprima di `dist` sotto `/neon-arena/` senza alcun 404 (36 file caricati); E2E 40/40.

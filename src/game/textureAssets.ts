@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { assetUrl } from './assetUrl'
 
 export type SurfaceAssetKind = 'asphalt' | 'concrete' | 'metal' | 'brick' | 'pavers'
 
@@ -15,7 +16,7 @@ export async function loadPhotographicMaterials(): Promise<void> {
   if (loaded) return
   const loader = new THREE.TextureLoader()
   await Promise.all((['asphalt', 'concrete', 'metal', 'brick', 'pavers'] as const).map(async (kind) => {
-    const root = `/assets/textures/${kind}`
+    const root = assetUrl(`assets/textures/${kind}`)
     const [map, normalMap, roughnessMap] = await Promise.all([
       loader.loadAsync(`${root}/diff.jpg`),
       loader.loadAsync(`${root}/normal.jpg`),

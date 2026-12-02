@@ -7,6 +7,7 @@ import type { WeaponCategory, WeaponDefinition } from './weapons'
 import { markSharedAssetResources } from './assetResources'
 import { createFirstPersonHands, fitSupportHand } from './firstPersonRig'
 import { collapseStaticModel } from './environmentAssets'
+import { assetUrl } from './assetUrl'
 
 export type WeaponAssetKind = 'rifle' | 'pistol' | 'sniper' | 'shotgun' | 'lmg'
 
@@ -44,7 +45,7 @@ export function weaponAssetKindFor(category: WeaponCategory): WeaponAssetKind | 
 export async function loadWeaponAssets(): Promise<void> {
   const loader = new GLTFLoader()
   await Promise.all((['rifle', 'pistol', 'sniper', 'shotgun', 'lmg'] as const).map(async (kind) => {
-    const asset = await loader.loadAsync(`/assets/weapons/${kind}.glb`)
+    const asset = await loader.loadAsync(assetUrl(`assets/weapons/${kind}.glb`))
     markSharedAssetResources(asset.scene)
     assets.set(kind, asset)
   }))
