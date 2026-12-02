@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { cutOpenings } from './mapModels'
 import { OSTIA_LIDO } from './maps'
 import { OSTIA_MODEL_URL } from './ostiaLidoData'
+import { OSTIA_SHOPS } from './ostiaShops'
 
 function area(geometry: THREE.BufferGeometry, maxY = Infinity): number {
   const position = geometry.getAttribute('position')
@@ -83,5 +84,31 @@ describe('modello di Ostia Lido', () => {
       }
     }
     expect(new Set(OSTIA_LIDO.model!.solids.map((solid) => solid.id)).size).toBe(OSTIA_LIDO.model!.solids.length)
+  })
+})
+
+describe('tornelli dell’atrio di Ostia Lido', () => {
+  // I quattro varchi del modello (x ±1,5 e ±4,5, z −5,6, 0,35 × 1,4 m): nessun negozio li copre e ognuno ferma il passaggio.
+  const gates = [-4.5, -1.5, 1.5, 4.5].map((x) => ({ minX: x - 0.175, maxX: x + 0.175, minZ: -6.3, maxZ: -4.9 }))
+  it('nessun negozio dell’atrio ha un tornello dentro la sua stanza', () => {
+    for (const shop of OSTIA_SHOPS.filter((item) => item.depth)) {
+      // Impronta della stanza: l'ingombro di tutti i suoi solidi.
+      const solids = OSTIA_LIDO.obstacles.filter((solid) => solid.id.startsWith(`${shop.id}-`))
+      expect(solids.length).toBeGreaterThan(0)
+      const minX = Math.min(...solids.map((solid) => solid.x - solid.width / 2))
+      const maxX = Math.max(...solids.map((solid) => solid.x + solid.width / 2))
+      const minZ = Math.min(...solids.map((solid) => solid.z - solid.depth / 2))
+      const maxZ = Math.max(...solids.map((solid) => solid.z + solid.depth / 2))
+      for (const gate of gates) {
+        const overlaps = maxX > gate.minX && minX < gate.maxX && maxZ > gate.minZ && minZ < gate.maxZ
+        expect(overlaps, `${shop.id} copre il tornello a x ${gate.minX + 0.175}`).toBe(false)
+      }
+    }
+  })
+  it('ogni tornello ha la sua collisione', () => {
+    for (const gate of gates) {
+      const x = (gate.minX + gate.maxX) / 2
+      expect(OSTIA_LIDO.obstacles.some((solid) => solid.id.startsWith('tornello') && Math.abs(solid.x - x) < 0.05 && Math.abs(solid.z + 5.6) < 0.05)).toBe(true)
+    }
   })
 })

@@ -1091,6 +1091,8 @@ export const OSTIA_LIDO: MapDefinition = {
     // Piazzale ricostruito da OpenStreetMap: arredi (collisioni) e auto in sosta.
     ...streetDressingSolids(OSTIA_PIAZZALE),
     ...shopSolids(OSTIA_SHOPS),
+    // Tornelli del modello davanti ai passaggi verso i binari: il mobile ferma, si passa fra l'uno e l'altro.
+    ...[-4.5, -1.5, 1.5, 4.5].map((x, index): MapObstacleDefinition => ({ id: `tornello-${index + 1}`, x, z: -5.6, width: 0.35, height: ATRIUM_FLOOR + 1.05, depth: 1.4, style: 'model' })),
     ...OSTIA_PARKED_CARS.map((car): MapObstacleDefinition => ({ id: car.id, x: car.x, z: car.z, width: 'alongZ' in car ? 2.2 : 4.6, height: 1.5, depth: 'alongZ' in car ? 4.6 : 2.2, style: 'car' })),
     // Lato nord, oltre i binari: deposito del cantiere della linea.
     { id: 'container-nord', x: -30, z: -46, width: 6, height: 2.6, depth: 2.4, style: 'container', rotation: 0.1 },
