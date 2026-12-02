@@ -50,6 +50,7 @@ export const CHALLENGE_MAPS: readonly { id: string; name: string }[] = [
   { id: 'metro-07', name: 'METRO 7' },
   { id: 'ospedale-sr', name: 'OSPEDALE' },
   { id: 'borgo-cava', name: 'BORGO CAVA' },
+  { id: 'ostia-lido', name: 'OSTIA LIDO' },
 ]
 
 const CATEGORY_NAMES: Record<WeaponCategory, string> = {

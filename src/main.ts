@@ -21,8 +21,10 @@ import { loadIdentity, normalizeCallsign, saveIdentity } from './game/identity'
 import { TctGame } from './game/TctGame'
 import type { TctResult } from './game/TctGame'
 import { MAPS, STATION_13 } from './game/maps'
+import type { MapDefinition } from './game/maps'
 import { normalizeGraphicsQuality } from './game/graphics'
 import { runBenchmark } from './game/benchmark'
+import { isMapModelReady, loadMapModel } from './game/mapModels'
 import type { BenchmarkHost, BenchmarkResult } from './game/benchmark'
 import type { EnemyKind } from './game/types'
 import type { GraphicsQuality } from './game/graphics'
@@ -1553,9 +1555,32 @@ function renderDailyRun(): void {
   byId('daily-run-detail').textContent = `${map?.name.toUpperCase() ?? daily.mapId} · ${cards}${best > 0 ? ` · record di oggi ${best.toLocaleString('it-IT')}` : ''}`
 }
 
+/** Avvia quando la grafica della mappa è pronta (le mappe da modello la scaricano alla prima partita). */
+let mapLoading = false
+function whenMapReady(map: MapDefinition, start: () => void): void {
+  if (isMapModelReady(map)) {
+    start()
+    return
+  }
+  if (mapLoading) return
+  mapLoading = true
+  const button = byId<HTMLButtonElement>('start-button')
+  const label = button.textContent
+  button.textContent = 'CARICAMENTO MAPPA…'
+  loadMapModel(map).catch((error) => console.error('Modello della mappa non caricato', error)).finally(() => {
+    mapLoading = false
+    button.textContent = label
+    start()
+  })
+}
+
 function startDailyRun(): void {
   const daily = createDailyRun(getUtcDayKey(new Date()))
   const map = MAPS.find((candidate) => candidate.id === daily.mapId) ?? STATION_13
+  whenMapReady(map, () => startDailyRunOn(map, daily))
+}
+
+function startDailyRunOn(map: MapDefinition, daily: ReturnType<typeof createDailyRun>): void {
   lastRunDaily = true
   game.start(getMetaBonuses(progress), map, currentLoadout(), { modifiers: daily.modifiers, daily: { key: daily.key, seed: daily.seed }, foundLore: loreForRun() })
 }
@@ -1571,7 +1596,7 @@ function startRun(): void {
     // Squadra: si torna alla stanza; l'host può avviare una nuova partita.
     game.returnToMenu()
     coopLobby.backToLobby()
-  } else game.start(getMetaBonuses(progress), selectedMap, currentLoadout(), { modifiers: runCards, foundLore: loreForRun(), mode: soloMode })
+  } else whenMapReady(selectedMap, () => game.start(getMetaBonuses(progress), selectedMap, currentLoadout(), { modifiers: runCards, foundLore: loreForRun(), mode: soloMode }))
 }
 
 const coopLobby = new CoopLobby({
@@ -1680,6 +1705,7 @@ function syncLobbyMap(mapId: string): void {
   const map = MAPS.find((candidate) => candidate.id === mapId)
   if (!map) return
   selectedMap = map
+  void loadMapModel(map).catch(() => undefined)
   document.querySelectorAll<HTMLButtonElement>('[data-map]').forEach((option) => {
     const selected = option.dataset.map === mapId
     option.classList.toggle('selected', selected)
@@ -1763,6 +1789,8 @@ document.querySelectorAll<HTMLButtonElement>('[data-map]').forEach((button) => {
     const map = MAPS.find((candidate) => candidate.id === button.dataset.map)
     if (!map) return
     selectedMap = map
+    // Le mappe da modello cominciano a scaricarsi appena scelte.
+    void loadMapModel(map).catch(() => undefined)
     if (selectedMode === 'tct') {
       session?.setMap(map.id)
       tctGame.previewMap(map.id)
@@ -2030,6 +2058,7 @@ async function startBenchmarkFromUrl(): Promise<void> {
   game.setBenchmarkMode(true)
   let results: BenchmarkResult[] = []
   try {
+    await Promise.all(maps.map((map) => loadMapModel(map)))
     results = await runBenchmark(host, maps, quality, seconds)
   } finally {
     game.setBenchmarkMode(false)

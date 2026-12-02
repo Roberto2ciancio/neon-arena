@@ -32,6 +32,8 @@ const GRADES: Record<string, ColorGrade> = {
   'ospedale-sr': { lift: [0.0, 0.012, 0.014], gain: [0.92, 1.0, 1.03], saturation: 0.9, contrast: 1.1, vignette: 0.42 },
   // Nebbia di montagna azzurrina, rotta dall'arancio dei falò.
   'borgo-cava': { lift: [0.006, 0.008, 0.016], gain: [1.02, 0.99, 0.98], saturation: 0.94, contrast: 1.08, vignette: 0.38 },
+  // Foschia di mare e lampioni al sodio sul travertino.
+  'ostia-lido': { lift: [0.0, 0.01, 0.018], gain: [1.04, 0.99, 0.94], saturation: 0.92, contrast: 1.07, vignette: 0.36 },
 }
 
 /**

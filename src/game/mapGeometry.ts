@@ -3,8 +3,8 @@ import type { CollisionObstacle } from './collision'
 import { createTurn } from './orientation'
 import { setTerrainPits } from './world'
 import type { MapDefinition } from './maps'
-import { NavigationGraph } from './navigation'
-import { expandStructures } from './structures'
+import { findArea, NavigationGraph } from './navigation'
+import { expandStructures, GROUND_AREA } from './structures'
 import type { ExpandedStructures } from './structures'
 import { expandUnderground } from './underground'
 import type { ExpandedUnderground } from './underground'
@@ -34,6 +34,21 @@ export function getMapStructures(map: MapDefinition): ExpandedStructures {
   structures.areas.push(...underground.areas)
   structures.links.push(...underground.links)
   structures.lights.push(...underground.lights)
+  for (const level of map.levels ?? []) structures.areas.push({ ...level, holes: [] })
+  const heightOf = (area: string) => area === GROUND_AREA ? 0 : map.levels?.find((level) => level.id === area)?.y ?? 0
+  for (const link of map.levelLinks ?? []) {
+    structures.links.push({
+      id: link.id,
+      a: { x: link.a.x, y: heightOf(link.from), z: link.a.z, area: link.from },
+      b: { x: link.b.x, y: heightOf(link.to), z: link.b.z, area: link.to },
+    })
+  }
+  // Terreno diviso (es. binari fra le banchine): gli estremi a terra prendono la zona in cui cadono.
+  if (map.levels?.some((level) => Math.abs(level.y) < 0.1)) {
+    for (const link of structures.links) {
+      for (const point of [link.a, link.b]) if (point.area === GROUND_AREA) point.area = findArea(point, structures.areas)
+    }
+  }
   for (const door of map.doors) {
     const linkId = door.building
       ? `${door.building.id}-door-${door.building.side}`
@@ -58,6 +73,9 @@ function footprintSolid(definition: { id: string; x: number; z: number; width: n
 /** Solidi statici: ostacoli della mappa e parti degli edifici (porte escluse). */
 export function createStaticSolids(map: MapDefinition): CollisionObstacle[] {
   const solids: CollisionObstacle[] = map.obstacles.map(footprintSolid)
+  for (const part of map.model?.solids ?? []) {
+    solids.push(createSolid(`model-${part.id}`, part.x - part.width / 2, part.minY, part.z - part.depth / 2, part.x + part.width / 2, part.maxY, part.z + part.depth / 2, createTurn(part.x, part.z, part.rotation)))
+  }
   for (const part of getMapStructures(map).boxes) {
     const solid = createSolid(part.id, ...part.min, ...part.max, part.turn)
     if (part.slope) {

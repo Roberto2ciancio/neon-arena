@@ -131,7 +131,8 @@ describe('percorsi su tutte le mappe, porte chiuse', () => {
         const radius = map.arenaLimit - 2
         const body = { position: new THREE.Vector3(Math.cos(angle) * radius, 0, Math.sin(angle) * radius), velocityY: 0, grounded: true }
         // Una partenza dentro un edificio chiuso non esiste in partita.
-        if (graph.areaOf(body.position) !== GROUND_AREA) continue
+        const startArea = graph.areaOf(body.position)
+        if (startArea !== GROUND_AREA && !map.levels?.some((level) => level.id === startArea && Math.abs(level.y) < 0.1)) continue
         // Stanza chiusa a chiave: in partita lo zombie ne abbatte la porta.
         if (graph.areaOf(goal) !== GROUND_AREA && graph.findPath(body.position, goal, () => false).length === 0) continue
         let waypoints = graph.findPath(body.position, goal, () => false)

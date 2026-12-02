@@ -30,7 +30,8 @@ import { getRollDip, PlayerController, readMovementInput } from './PlayerControl
 import { CombatEffects } from './effects'
 import { disposeObject } from './equipmentModels'
 import { disposeGeometry } from './assetResources'
-import { buildMap } from './mapBuilder'
+import { buildMap, attachMapModel } from './mapBuilder'
+import { onMapModelLoaded } from './mapModels'
 import { disposeMaterialVariants, setMenuBasicMaterials } from './materialQuality'
 import { DEPOT_06, MAPS } from './maps'
 import type { MapDefinition } from './maps'
@@ -134,6 +135,9 @@ export class TctGame implements TouchTarget {
   private readonly localTarget: EquipmentTarget = { id: '', feet: this.player, height: 1.8, radius: 0.42 }
   private map: MapDefinition = DEPOT_06
   private mapContent = buildMap(this.map)
+  private readonly stopModelUpdates = onMapModelLoaded(() => {
+    if (attachMapModel(this.mapContent, this.map)) this.setGraphicsQuality(this.graphicsQuality)
+  })
   private obstacles = this.openDoors()
   private loadout: ResolvedLoadout = resolveLoadout(DEFAULT_LOADOUT, DEFAULT_COSMETICS)
   private readonly cooldowns: Record<EquipmentSlot, number> = { lethal: 0, tactical: 0, gadget: 0 }
@@ -352,6 +356,7 @@ export class TctGame implements TouchTarget {
   }
 
   destroy(): void {
+    this.stopModelUpdates()
     cancelAnimationFrame(this.animationId)
     window.removeEventListener('resize', this.resize)
     window.removeEventListener('keydown', this.onPhysicalKeyDown)

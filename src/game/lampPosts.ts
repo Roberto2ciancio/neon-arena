@@ -52,12 +52,16 @@ export function lampHead(lamp: LampPost): { x: number; y: number; z: number } {
 export function placeLampPosts(map: MapDefinition): LampPost[] {
   const limit = map.arenaLimit - 2
   const keepClear = [...map.stations, ...map.doors, ...(map.bonfires ?? []), map.playerSpawn, map.extraction, ...(map.generator ? [map.generator] : [])]
-  const boxes = [...map.obstacles, ...map.buildings]
+  // Anche i solidi del modello che toccano terra (banchine, atrio, autobus).
+  const modelBoxes = (map.model?.solids ?? []).filter((solid) => solid.minY < 2)
+  const boxes = [...map.obstacles, ...map.buildings, ...modelBoxes]
   const openings = getMapUnderground(map).openings
   const free = (x: number, z: number) =>
     keepClear.every((spot) => Math.hypot(spot.x - x, spot.z - z) >= LAMP.clearance)
     && boxes.every((box) => isOutsideFootprint(box, x, z, 0.5))
     && openings.every((o) => x <= o.minX - 1 || x >= o.maxX + 1 || z <= o.minZ - 1 || z >= o.maxZ + 1)
+    // Niente pali sulle banchine o fra i binari: lì ci sono le luci del modello.
+    && (map.levels ?? []).every((level) => x <= level.minX - 1 || x >= level.maxX + 1 || z <= level.minZ - 1 || z >= level.maxZ + 1)
   // Punto più vicino di un ostacolo o edificio: il lampione sta addossato e sporge verso il vuoto.
   const nearestWall = (x: number, z: number) => {
     let best = { distance: Infinity, dx: 0, dz: 1 }

@@ -1,0 +1,42 @@
+STAZIONE OSTIA LIDO CENTRO — MAPPA 3D
+
+Scala: 1 unità = 1 metro. Asse verticale: Y.
+Origine geografica: 41.7332001 N, 12.2841734 E.
+Estensione: circa 340 x 340 metri.
+
+Il modello è una ricostruzione originale per uso videoludico, non un rilievo tecnico.
+Planimetria e allineamenti derivano da OpenStreetMap. Facciata e dettagli sono ricostruiti dalle fotografie citate. Altezze, interni e arredi non documentati sono parzialmente stimati.
+
+MODELLO E CODICE
+Ricostruzione originale distribuita con licenza Creative Commons Attribuzione - Condividi allo stesso modo 4.0 Internazionale (CC BY-SA 4.0).
+https://creativecommons.org/licenses/by-sa/4.0/deed.it
+
+DATI CARTOGRAFICI
+© OpenStreetMap contributors, dati disponibili con licenza ODbL.
+https://www.openstreetmap.org/copyright
+Area: stazione Lido Centro, Roma. Dati estratti tramite l'API OpenStreetMap.
+
+FOTOGRAFIE DI RIFERIMENTO
+Kaga tau, "Lido di Ostia Centro train station.jpg", 2020, CC BY-SA.
+https://commons.wikimedia.org/wiki/File:Lido_di_Ostia_Centro_train_station.jpg
+
+Gunnar Klack, "2024-05-08-Ostia-Lido-Centro.jpg", 2024, CC BY-SA.
+https://commons.wikimedia.org/wiki/File:2024-05-08-Ostia-Lido-Centro.jpg
+
+Cha già José, "Ostia Centro staz ferr.jpg", 2007, CC BY-SA.
+https://commons.wikimedia.org/wiki/File:Ostia_Centro_staz_ferr.jpg
+
+IMMAGINE SATELLITARE DI RIFERIMENTO
+Esri World Imagery, usata solo per il confronto visivo e non incorporata come texture nel GLB.
+https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9
+
+TEXTURE PROCEDURALI ORIGINALI
+Le texture PBR generate per travertino, calcestruzzo, asfalto, pavimentazione, pietrisco, coperture, intonaco, terreno e vernice blu sono distribuite con licenza CC0 1.0.
+https://creativecommons.org/publicdomain/zero/1.0/deed.it
+
+INFORMAZIONI STORICHE E FUNZIONALI
+https://it.wikipedia.org/wiki/Stazione_di_Lido_di_Ostia_Centro
+
+MODIFICHE PER NEON ARENA
+Il modello è stato adattato per il gioco con scripts/import-ostia.py: rimossi i nodi di collisione e di spawn, rimosso il logo dell'azienda di trasporto dall'autobus, texture ricompresse in JPEG, modello ruotato e spostato nel sistema di coordinate della mappa. Le collisioni sono state convertite in dati del gioco; la rampa d'ingresso è sostituita da gradini.
+Il modello adattato resta distribuito con licenza CC BY-SA 4.0.

@@ -15,6 +15,7 @@ import { createEnvironmentModel } from './environmentAssets'
 import { getPhotographicMaterialMaps } from './textureAssets'
 import { getProceduralMaps } from './proceduralSurfaces'
 import { addWeathering } from './weathering'
+import { createMapModel } from './mapModels'
 import { addVillageDetails } from './villageDetails'
 import { addStructureMeshes, createSky, createSkyline, getVillageMaterials } from './structureRendering'
 import { createOvercastSky, createRuinedSkyline } from './ruinedSkyline'
@@ -348,7 +349,10 @@ export function buildMap(map: MapDefinition, lighting: MapLighting = DEFAULT_LIG
   const rimLight = new THREE.DirectionalLight(theme.rimLight, theme.rimIntensity)
   rimLight.position.set(extent * 0.6, extent * 0.4, -extent)
   group.add(rimLight)
-  group.add(lighting.overcastSky ? createRuinedSkyline(map) : createSkyline(map))
+  // Le mappe da modello hanno il loro quartiere attorno: niente skyline procedurale.
+  if (!map.model) group.add(lighting.overcastSky ? createRuinedSkyline(map) : createSkyline(map))
+  const model = map.model ? createMapModel(map, underground.openings) : null
+  if (model) group.add(model)
 
   const groundSize = map.arenaLimit * 2 + 9
   const village = theme.surface === 'village'
@@ -364,7 +368,9 @@ export function buildMap(map: MapDefinition, lighting: MapLighting = DEFAULT_LIG
   if (village) addWeathering(ground.material, {})
   ground.rotation.x = -Math.PI / 2
   ground.position.y = -0.06
-  group.add(ground)
+  ground.name = 'map-ground'
+  // Con il modello il terreno è suo; il nostro resta solo finché il modello non arriva.
+  if (!model) group.add(ground)
   // Pozzanghere riflettenti per spezzare l'uniformità del terreno.
   const puddleMaterial = new THREE.MeshStandardMaterial({ color: 0x3a4a5c, roughness: 0.06, metalness: 0.85, transparent: true, opacity: wet ? 0.5 : 0.32, depthWrite: false, envMapIntensity: wet ? 2 : 1 })
   const puddleGeometries: THREE.BufferGeometry[] = []
@@ -380,7 +386,7 @@ export function buildMap(map: MapDefinition, lighting: MapLighting = DEFAULT_LIG
   }
   const puddles = mergeGeometries(puddleGeometries, false)
   for (const geometry of puddleGeometries) geometry.dispose()
-  if (puddles) {
+  if (puddles && !map.model) {
     const mesh = new THREE.Mesh(puddles, puddleMaterial)
     mesh.receiveShadow = true
     group.add(mesh)
@@ -442,6 +448,7 @@ export function buildMap(map: MapDefinition, lighting: MapLighting = DEFAULT_LIG
     { key: 'tent', geometry: createTentGeometry(), material: kitMaterials.tent, pick: (d: MapObstacleDefinition) => d.style === 'tent' },
     { key: 'sandbags', geometry: createSandbagGeometry(), material: kitMaterials.sandbags, pick: (d: MapObstacleDefinition) => d.style === 'sandbags' },
     { key: 'stone', geometry: createStoneBlockGeometry(), material: stoneMaterial, pick: (d: MapObstacleDefinition) => d.style === 'stone' },
+    { key: 'step', geometry: boxGeometry, material: stoneMaterial, pick: (d: MapObstacleDefinition) => d.style === 'step' },
   ] as const
   for (const kit of kitPieces) {
     const definitions = map.obstacles.filter(kit.pick)
@@ -679,6 +686,23 @@ export function buildMap(map: MapDefinition, lighting: MapLighting = DEFAULT_LIG
     lightSources.push({ position: { x: lightPosition.x, y: lightPosition.y, z: lightPosition.z }, color: object.color.getHex(), intensity: object.intensity, distance: object.distance, decay: object.decay })
   })
   return { group, obstacles, doors, ambient, weather, embers, covers, theme, lightSources, flames: bonfires.flames }
+}
+
+/**
+ * Aggiunge il modello 3D a una mappa costruita prima che arrivasse (partita già iniziata):
+ * toglie il terreno provvisorio. False se non serve o se il modello non è ancora pronto.
+ */
+export function attachMapModel(built: BuiltMap, map: MapDefinition): boolean {
+  if (!map.model || built.group.getObjectByName('map-model')) return false
+  const model = createMapModel(map, getMapUnderground(map).openings)
+  if (!model) return false
+  const ground = built.group.getObjectByName('map-ground')
+  if (ground instanceof THREE.Mesh) {
+    built.group.remove(ground)
+    ground.geometry.dispose()
+  }
+  built.group.add(model)
+  return true
 }
 
 /** Lampioni: pali, lampade accese e pozze di luce a terra, tre InstancedMesh in tutto. */

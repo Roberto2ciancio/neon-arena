@@ -1300,7 +1300,7 @@ test('storia a frammenti: una registrazione raccolta finisce nell’archivio', a
   page.on('pageerror', (error) => errors.push(error.message))
   await page.addInitScript(() => window.localStorage.setItem('neon-arena:graphics:v1', 'low'))
   await page.goto('/')
-  await expect(page.locator('#archive-badge')).toHaveText('0/24')
+  await expect(page.locator('#archive-badge')).toHaveText('0/27')
   await page.locator('[data-map="lab-21"]').click()
   await page.getByRole('button', { name: 'INIZIA RUN' }).click()
   await expect(page.locator('#app')).toHaveAttribute('data-state', 'playing')
@@ -1314,7 +1314,7 @@ test('storia a frammenti: una registrazione raccolta finisce nell’archivio', a
     game.debugPlace(pickup.x + 0.3, 0, pickup.z, 0, 0)
   })
   await expect.poll(() => page.evaluate(() => (window as any).__neonArena.game.lorePickups.length)).toBe(2)
-  await expect(page.locator('#archive-badge')).toHaveText('1/24')
+  await expect(page.locator('#archive-badge')).toHaveText('1/27')
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'TERMINA RUN' }).click()
   await page.locator('[data-drawer="archive"]').click()
@@ -1722,5 +1722,37 @@ test('benchmark breve da URL: risultati in pagina e preset dell’utente riprist
   await expect(page.locator('#bench-result')).toContainText('station-13')
   await expect(page.locator('#app')).toHaveAttribute('data-state', 'menu')
   expect(await page.evaluate(() => window.localStorage.getItem('neon-arena:graphics:v1'))).toBe('medium')
+  expect(errors).toEqual([])
+})
+
+test('Ostia Lido: il modello arriva e dai binari si sale sulla banchina per i gradini', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.addInitScript(() => {
+    window.localStorage.setItem('neon-arena:graphics:v1', 'low')
+    window.localStorage.setItem('neon-arena:tutorial:v1', JSON.stringify({ seen: [], enabled: false }))
+  })
+  await page.goto('/')
+  await page.locator('[data-map="ostia-lido"]').click()
+  await page.getByRole('button', { name: 'INIZIA RUN' }).click()
+  await expect(page.locator('#app')).toHaveAttribute('data-state', 'playing')
+  await expect(page.locator('#map-name')).toHaveText('OSTIA LIDO')
+  type Debug = { game: { clearEntities: () => void; debugPlace: (x: number, y: number, z: number, yaw: number, pitch: number) => void; scene: { getObjectByName: (name: string) => unknown }; controller: { body: { position: { x: number; y: number; z: number } } } } }
+  expect(await page.evaluate(() => Boolean((window as unknown as { __neonArena: Debug }).__neonArena.game.scene.getObjectByName('map-model')))).toBe(true)
+  const feetY = () => page.evaluate(() => (window as unknown as { __neonArena: Debug }).__neonArena.game.controller.body.position.y)
+  // Nel binario fra la prima e la seconda banchina, davanti ai gradini, rivolti a sud verso la prima banchina.
+  await page.evaluate(() => {
+    const game = (window as unknown as { __neonArena: Debug }).__neonArena.game
+    game.clearEntities()
+    game.debugPlace(-46, 0, -16.2, Math.PI, 0)
+  })
+  await page.keyboard.down('KeyW')
+  try {
+    await expect.poll(feetY, { timeout: 15000 }).toBeGreaterThan(0.7)
+  } finally {
+    await page.keyboard.up('KeyW')
+  }
+  await page.waitForTimeout(500)
+  expect(await feetY()).toBeCloseTo(0.75, 1)
   expect(errors).toEqual([])
 })

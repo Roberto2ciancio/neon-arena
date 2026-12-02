@@ -97,7 +97,8 @@ import { CombatEffects } from './effects'
 import { createStationModel, disposeObject, setStationLabel, STATION_COLORS } from './equipmentModels'
 import { disposeGeometry } from './assetResources'
 import type { StationModel } from './equipmentModels'
-import { buildMap } from './mapBuilder'
+import { buildMap, attachMapModel } from './mapBuilder'
+import { onMapModelLoaded } from './mapModels'
 import { disposeMaterialVariants, setMenuBasicMaterials } from './materialQuality'
 import type { BuiltDoor } from './mapBuilder'
 import type { AccessibilitySettings } from './accessibility'
@@ -448,6 +449,10 @@ export class Game implements TouchTarget {
   private readonly hazards: Hazard[] = []
   private map: MapDefinition = STATION_13
   private mapContent = buildMap(withHorrorTheme(this.map), HORROR_LIGHTING)
+  /** Modello della mappa arrivato a partita iniziata: si aggiunge alla scena. */
+  private readonly stopModelUpdates = onMapModelLoaded(() => {
+    if (attachMapModel(this.mapContent, withHorrorTheme(this.map))) this.setGraphicsQuality(this.graphicsQuality)
+  })
   /** Luci vere: seguono il giocatore sui lampioni e sulle luci fisse più vicine. */
   private readonly followLights = new FollowLights(4)
   private obstacles = this.mapContent.obstacles
@@ -1135,6 +1140,7 @@ export class Game implements TouchTarget {
   }
 
   destroy(): void {
+    this.stopModelUpdates()
     cancelAnimationFrame(this.animationId)
     window.removeEventListener('resize', this.resize)
     window.removeEventListener('keydown', this.onPhysicalKeyDown)

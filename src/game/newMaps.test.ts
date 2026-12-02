@@ -8,7 +8,7 @@ import { getLoreForMap } from './lore'
 import { GROUND_AREA } from './structures'
 
 /** Mappe della tappa 4: progettate per l'horror, con sotterraneo, porte e missione principale. */
-const NEW_MAP_IDS = ['ospedale-sr', 'borgo-cava']
+const NEW_MAP_IDS = ['ospedale-sr', 'borgo-cava', 'ostia-lido']
 
 function newMaps(): MapDefinition[] {
   return NEW_MAP_IDS.map((id) => {
