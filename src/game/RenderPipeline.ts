@@ -121,6 +121,8 @@ export class RenderPipeline {
   private readonly finish: ShaderPass
   private readonly roomEnvironment: THREE.Texture
   private environment: THREE.Texture
+  /** Senza GPU la mappa d'ambiente è la voce più cara (ogni pixel la campiona): si spegne. */
+  private environmentEnabled = true
   private readonly themeEnvironments = new Map<MapTheme, THREE.Texture>()
   /** Tema da trasformare in ambiente appena serve (non sul basso, non due volte). */
   private pendingTheme: MapTheme | null = null
@@ -142,7 +144,7 @@ export class RenderPipeline {
     this.roomEnvironment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
     pmrem.dispose()
     this.environment = this.roomEnvironment
-    scene.environment = this.environment
+    this.assignEnvironment()
     scene.environmentIntensity = 0.45
     this.ambientOcclusion = new SSAOPass(scene, camera, 1, 1, 16)
     this.ambientOcclusion.kernelRadius = 0.7
@@ -179,7 +181,7 @@ export class RenderPipeline {
       this.setSize(this.width, this.height)
     }
     const high = quality === 'high'
-    this.scene.environment = this.environment
+    this.assignEnvironment()
     this.applyPendingEnvironment()
     // Il cielo notturno della mappa è più buio dello studio usato prima: intensità più alta.
     this.scene.environmentIntensity = high ? 0.85 : quality === 'low' ? 0.38 : 0.6
@@ -216,6 +218,15 @@ export class RenderPipeline {
    * Risoluzione dinamica: cambia solo il pixel ratio (canvas e buffer di composizione),
    * con una nitidezza proporzionale a quanto si scende sotto la risoluzione nativa.
    */
+  setEnvironmentEnabled(enabled: boolean): void {
+    this.environmentEnabled = enabled
+    this.assignEnvironment()
+  }
+
+  private assignEnvironment(): void {
+    this.scene.environment = this.environmentEnabled ? this.environment : null
+  }
+
   applyPixelRatio(pixelRatio: number, devicePixelRatio: number): void {
     this.renderer.setPixelRatio(pixelRatio)
     this.renderer.setSize(this.width, this.height)
@@ -248,7 +259,7 @@ export class RenderPipeline {
       this.themeEnvironments.set(theme, texture)
     }
     this.environment = texture
-    this.scene.environment = texture
+    this.assignEnvironment()
   }
 
   setSize(width: number, height: number): void {

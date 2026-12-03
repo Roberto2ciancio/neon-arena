@@ -14,6 +14,7 @@ import { loadPhotographicMaterials } from './game/textureAssets'
 import { loadEnvironmentAssets } from './game/environmentAssets'
 import { loadSkyAssets } from './game/skyAssets'
 import { loadWeaponAssets } from './game/weaponAssets'
+import { detectSoftwareRenderer } from './game/softwareRenderer'
 import { loadAccessibility, saveAccessibility } from './game/accessibility'
 import { SupabaseCloud } from './game/cloud'
 import { LeaderboardPanel } from './leaderboardPanel'
@@ -157,7 +158,10 @@ staticButtons.forEach((button) => {
   button.disabled = true
 })
 
-await Promise.all([loadRealisticEnemyAsset(), loadPhotographicMaterials(), loadEnvironmentAssets(), loadSkyAssets(), loadWeaponAssets()]).catch((error) => {
+// Senza GPU casse, barili, auto e armi dettagliate (centinaia di migliaia di triangoli) costano
+// troppo alla CPU: restano i modelli semplici del gioco.
+const softwareRendering = detectSoftwareRenderer()
+await Promise.all([loadRealisticEnemyAsset(), loadPhotographicMaterials(), loadSkyAssets(), ...(softwareRendering ? [] : [loadEnvironmentAssets(), loadWeaponAssets()])]).catch((error) => {
   console.error('Asset realistici non disponibili:', error)
 })
 

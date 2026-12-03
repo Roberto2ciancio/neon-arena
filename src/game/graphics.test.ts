@@ -15,3 +15,16 @@ describe('impostazioni grafiche', () => {
     expect(getGraphicsSettings('high')).toEqual({ renderScale: { min: 0.85, max: 1.5 }, shadows: true, staticLights: 4 })
   })
 })
+
+describe('profilo senza GPU', () => {
+  it('disegna meno pixel di qualsiasi preset e senza ombre, qualunque qualità sia scelta', () => {
+    const presets = (['low', 'medium', 'high'] as const).map((quality) => getGraphicsSettings(quality))
+    for (const quality of ['low', 'medium', 'high'] as const) {
+      const software = getGraphicsSettings(quality, true)
+      expect(software.shadows).toBe(false)
+      expect(software.staticLights).toBe(0)
+      expect(software.renderScale.max).toBeLessThan(Math.min(...presets.map((preset) => preset.renderScale.min)))
+      expect(software.renderScale.min).toBeGreaterThan(0.3)
+    }
+  })
+})

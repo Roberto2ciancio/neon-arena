@@ -118,6 +118,7 @@ import { BLOATER_BLAST, ENEMY_FIRST_WAVE, ENEMY_INTEL, FINAL_WAVE, getEliteChanc
 import { INSTA_KILL_BOSS_MULTIPLIER, POWER_UP_LIFETIME, POWER_UPS, rollPowerUp, SHOCKWAVE_RADIUS } from './powerups'
 import type { PowerUpId } from './powerups'
 import type { EnemyKind, GameEvents, GameState, HitZone, HudData, MetaBonuses, RunResult } from './types'
+import { isSoftwareRenderer, rendererName } from './softwareRenderer'
 
 /** Durata del lampo sul punto debole colpito. */
 const WEAK_FLASH_TIME = 0.16
@@ -365,6 +366,8 @@ export class Game implements TouchTarget {
   private readonly effects = new CombatEffects(this.scene)
   private readonly camera = new THREE.PerspectiveCamera(75, 1, 0.05, 240)
   private readonly renderer: THREE.WebGLRenderer
+  /** Il browser disegna senza GPU: profilo minimo (vedi `softwareRenderer.ts`). */
+  readonly softwareRendering: boolean
   private readonly pipeline: RenderPipeline
   private readonly keys = new Set<string>()
   private readonly controller = new PlayerController()
@@ -630,6 +633,8 @@ export class Game implements TouchTarget {
   ) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
     this.pipeline = new RenderPipeline(this.renderer, this.scene, this.camera)
+    this.softwareRendering = isSoftwareRenderer(rendererName(this.renderer.getContext()))
+    if (this.softwareRendering) this.pipeline.setEnvironmentEnabled(false)
     this.pipeline.setColorGrade(this.map.id)
     this.pipeline.setEnvironmentTheme(horrorThemeOf(this.map))
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
@@ -706,7 +711,7 @@ export class Game implements TouchTarget {
   setGraphicsQuality(quality: GraphicsQuality): void {
     setMenuBasicMaterials(this.mapContent.group, false)
     this.graphicsQuality = quality
-    const settings = getGraphicsSettings(quality)
+    const settings = getGraphicsSettings(quality, this.softwareRendering)
     // Il preset fissa l'intervallo; dentro di esso decide la risoluzione dinamica.
     this.resolution.reset(settings.renderScale)
     this.renderer.setPixelRatio(this.resolution.pixelRatio)

@@ -1688,7 +1688,10 @@ test.describe('risoluzione dinamica', () => {
     // Il rendering software è lento: la scala scende sotto il massimo dell'alto (1,5) ma mai sotto il minimo.
     await expect.poll(async () => (await read()).ratio, { timeout: 20000 }).toBeLessThan(1.5)
     const first = await read()
-    expect(first.ratio).toBeGreaterThanOrEqual(0.85)
+    // Senza GPU (Chromium headless, CI) vale il profilo minimo 0,4–0,5 al posto dell'intervallo del preset.
+    const software = await page.evaluate(() => (window as any).__neonArena.game.softwareRendering as boolean)
+    expect(first.ratio).toBeGreaterThanOrEqual(software ? 0.4 : 0.85)
+    expect(first.ratio).toBeLessThanOrEqual(software ? 0.5 : 1.5)
     expect(Math.abs(first.width - first.cssWidth * first.ratio)).toBeLessThanOrEqual(1)
     await expect(page.locator('#performance-stats')).toContainText('%')
 
@@ -1703,7 +1706,8 @@ test.describe('risoluzione dinamica', () => {
       game.setGraphicsQuality('low')
       return game.renderer.getPixelRatio() as number
     })
-    expect(afterPreset).toBe(1)
+    // Il cambio di preset riparte dal tetto dell'intervallo: 1 per il basso a DPR 2, 0,5 senza GPU.
+    expect(afterPreset).toBe(software ? 0.5 : 1)
   })
 })
 

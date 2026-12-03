@@ -18,6 +18,7 @@ import { RenderPipeline } from './RenderPipeline'
 import { animateEmbers, LIGHT_SHAFT_TAG } from './atmosphere'
 import { DecalEffects } from './decals'
 import { getGraphicsSettings } from './graphics'
+import { isSoftwareRenderer, rendererName } from './softwareRenderer'
 import type { GraphicsQuality } from './graphics'
 import { FrameStats } from './frameStats'
 import type { FrameSummary } from './frameStats'
@@ -121,6 +122,8 @@ export class TctGame implements TouchTarget {
   private readonly camera = new THREE.PerspectiveCamera(75, 1, 0.05, 240)
   private readonly renderer: THREE.WebGLRenderer
   private readonly pipeline: RenderPipeline
+  /** Il browser disegna senza GPU: profilo minimo (vedi `softwareRenderer.ts`). */
+  readonly softwareRendering: boolean
   private readonly audio = new GameAudio()
   private readonly steps = new StepTracker()
   private surfaceAt: (solidId: string | null) => Surface = () => 'concrete'
@@ -183,6 +186,8 @@ export class TctGame implements TouchTarget {
   constructor(container: HTMLElement, private readonly events: TctEvents) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
     this.pipeline = new RenderPipeline(this.renderer, this.scene, this.camera)
+    this.softwareRendering = isSoftwareRenderer(rendererName(this.renderer.getContext()))
+    if (this.softwareRendering) this.pipeline.setEnvironmentEnabled(false)
     this.pipeline.setColorGrade(this.map.id)
     this.pipeline.setEnvironmentTheme(this.map.theme ?? DEFAULT_THEME)
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
@@ -229,7 +234,7 @@ export class TctGame implements TouchTarget {
   setGraphicsQuality(quality: GraphicsQuality): void {
     setMenuBasicMaterials(this.mapContent.group, false)
     this.graphicsQuality = quality
-    const settings = getGraphicsSettings(quality)
+    const settings = getGraphicsSettings(quality, this.softwareRendering)
     // Il preset fissa l'intervallo; dentro di esso decide la risoluzione dinamica.
     this.resolution.reset(settings.renderScale)
     this.renderer.setPixelRatio(this.resolution.pixelRatio)

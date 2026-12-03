@@ -162,3 +162,11 @@ Storico delle attività su Neon Arena, spostato da `CLAUDE.md` il 2026-11-23 per
 
 - Prima del push: i caricamenti di modelli, texture, cielo, armi, zombie e mappa di Ostia usavano `/assets/...` assoluti, che su GitHub Pages (base `/neon-arena/`) davano 404. Nuovo `src/game/assetUrl.ts` (`import.meta.env.BASE_URL`) usato in `environmentAssets.ts`, `realisticEnemies.ts`, `skyAssets.ts`, `textureAssets.ts`, `weaponAssets.ts`, `maps.ts`; `assetUrl.test.ts` (helper e divieto di `/assets/` scritti a mano, visto fallire sui 5 file); `src/node-fs.d.ts` con `readdirSync` e `readFileSync` utf8.
 - **Verifiche:** 563 unit, build e build:pages verdi; anteprima di `dist` sotto `/neon-arena/` senza alcun 404 (36 file caricati); E2E 40/40.
+
+## 2026-12-03 — Profilo senza GPU: CI di nuovo percorribile
+
+- Problema: dopo il push del ramo 3D la CI (runner senza GPU, SwiftShader) aveva 7 E2E rossi per lentezza; deploy non partito. Riprodotto in locale: frame 343 ms contro 69 della versione online. Cause misurate: mappa d'ambiente PMREM (la voce più cara per pixel), modelli dettagliati (casse 138k triangoli, auto 113k, fucile 57k), materiali più pesanti per pixel con risoluzione 0,7.
+- Correzione: `softwareRenderer.ts` riconosce SwiftShader, llvmpipe, softpipe e il driver di base di Windows; in quel caso `main.ts` non carica casse, barili, auto e armi dettagliate (restano i modelli semplici), `RenderPipeline.setEnvironmentEnabled(false)` toglie la mappa d'ambiente e `getGraphicsSettings(quality, true)` fissa la risoluzione a 0,4–0,5, senza ombre né luci statiche (Zombie e TCT). Preset delle GPU vere invariati.
+- Test: `softwareRenderer.test.ts`, `graphics.test.ts` (profilo), E2E della risoluzione dinamica che usa l'intervallo del profilo attivo.
+- **Verifiche:** ondata da 18 zombie in 15,1 s con CPU 4× più lenta (prima oltre 90 s; versione online 15,1 s); 566 unit, build:pages, E2E 40/40 in 7,1 minuti (prima 18–20).
+- **Punti aperti:** gli E2E headless (in locale e in CI) girano ora sul profilo senza GPU, quindi i modelli dettagliati restano coperti dai benchmark sulle GPU vere e non dagli E2E.

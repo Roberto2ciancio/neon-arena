@@ -13,7 +13,14 @@ export function normalizeGraphicsQuality(value: unknown): GraphicsQuality {
   return value === 'low' || value === 'high' ? value : 'medium'
 }
 
-export function getGraphicsSettings(quality: GraphicsQuality): GraphicsSettings {
+/**
+ * Senza GPU (`softwareRenderer.ts`) i materiali costano alla CPU per ogni pixel: risoluzione interna
+ * fra 0,4 e 0,5, niente ombre né luci statiche, qualunque preset sia scelto.
+ */
+const SOFTWARE_SETTINGS: GraphicsSettings = { renderScale: { min: 0.4, max: 0.5 }, shadows: false, staticLights: 0 }
+
+export function getGraphicsSettings(quality: GraphicsQuality, software = false): GraphicsSettings {
+  if (software) return SOFTWARE_SETTINGS
   switch (quality) {
     case 'low': return { renderScale: { min: 0.7, max: 1 }, shadows: false, staticLights: 0 }
     case 'high': return { renderScale: { min: 0.85, max: 1.5 }, shadows: true, staticLights: 4 }
