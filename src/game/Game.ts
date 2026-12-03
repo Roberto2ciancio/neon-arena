@@ -358,6 +358,10 @@ const withHorrorTheme = (map: MapDefinition): MapDefinition => ({ ...map, theme:
 /** Tipi di zombie tenuti in riserva (tutti quelli che possono comparire in una run). */
 const POOL_KINDS: readonly EnemyKind[] = [...(Object.keys(ENEMY_FIRST_WAVE) as EnemyKind[]), 'brute', 'tyrant']
 
+/** Torcia all'altezza degli occhi, 60 cm avanti; in mira passa oltre la bocca dell'arma. */
+const FLASHLIGHT_Z = -0.6
+const WEAPON_LIGHT = 3.2
+
 export class Game implements TouchTarget {
   /** Secondi al prossimo aggiornamento della mappa d'ombra. */
   private shadowTimer = 0
@@ -600,6 +604,9 @@ export class Game implements TouchTarget {
   private readonly shadowDistances: number[] = []
   private readonly shadowPicks: boolean[] = []
   /** Torcia: luce principale e unica ombra della partita (esiste sempre: il numero di luci non cambia). */
+  /** Riempimento corto per arma e mani; in mira si abbassa (l'ottica è a pochi centimetri). */
+  private readonly weaponLight = new THREE.PointLight(0xc9d2e0, WEAPON_LIGHT, 1.6)
+  private readonly flashlightOffset = new THREE.Vector3()
   private readonly flashlight = new THREE.SpotLight(FLASHLIGHT.color, FLASHLIGHT.intensity, FLASHLIGHT.distance, FLASHLIGHT.angle, FLASHLIGHT.penumbra, FLASHLIGHT.decay)
   /** Inquadratura del frame per decidere quali zombie animare a piena frequenza. */
   private readonly animationFrustum = new THREE.Frustum()
@@ -654,12 +661,11 @@ export class Game implements TouchTarget {
     this.equipment = this.createEquipmentSystem()
     this.equipment.onTurretShot = (from, to) => this.spawnTracer(from, to)
     // Riempimento corto solo per arma e mani (la torcia è davanti a loro e non le illumina).
-    const weaponLight = new THREE.PointLight(0xc9d2e0, 3.2, 1.6)
-    weaponLight.position.set(0.2, 0.35, 0.25)
-    this.camera.add(weaponLight)
+    this.weaponLight.position.set(0.2, 0.35, 0.25)
+    this.camera.add(this.weaponLight)
     // Torcia all'altezza degli occhi, 60 cm avanti: arma e mani restano dietro la luce, così
     // non si bruciano a pochi centimetri e non proiettano la loro ombra sulla scena.
-    this.flashlight.position.set(0, 0.04, -0.6)
+    this.flashlight.position.set(0, 0.04, FLASHLIGHT_Z)
     this.flashlight.target.position.set(0, -0.3, -10)
     this.flashlight.shadow.camera.near = 0.3
     this.flashlight.shadow.camera.far = FLASHLIGHT.distance
@@ -1705,6 +1711,16 @@ export class Game implements TouchTarget {
     this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, 1 - Math.exp(-delta * 12)) + punch * (aiming ? 0.4 : 1.4)
     this.camera.updateProjectionMatrix()
     this.weapons.setScoped(aiming && adsFov <= 30 && this.camera.fov < adsFov + 8)
+    // In mira l'arma è sulla linea degli occhi: la torcia passa oltre la bocca (altrimenti illumina da
+    // pochi centimetri canna e mirino e li brucia) e il riempimento dell'arma si abbassa.
+    const blend = 1 - Math.exp(-delta * 14)
+    let lightZ = FLASHLIGHT_Z
+    if (aiming) {
+      const muzzle = this.camera.worldToLocal(this.weapons.muzzlePosition(this.flashlightOffset))
+      lightZ = Math.min(FLASHLIGHT_Z, muzzle.z - 0.15)
+    }
+    this.flashlight.position.z = THREE.MathUtils.lerp(this.flashlight.position.z, lightZ, blend)
+    this.weaponLight.intensity = THREE.MathUtils.lerp(this.weaponLight.intensity, aiming ? WEAPON_LIGHT * 0.25 : WEAPON_LIGHT, blend)
     this.weapons.applyPose(delta, {
       aiming,
       sprinting: this.controller.sprinting,

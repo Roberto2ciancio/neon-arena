@@ -3,7 +3,7 @@
  * insegne. Dentro la stazione: tabaccheria Lamda, biglietteria, edicola, cabina delle fototessere.
  * Accanto: Caffè Lido. Sui palazzi del piazzale: bar, barbieri, fotografo e coltelleria.
  */
-import type { ShopDefinition } from './shopsData'
+import type { FacadeRow, ShopDefinition } from './shopsData'
 
 const ATRIUM = 0.87
 
@@ -26,4 +26,13 @@ export const OSTIA_SHOPS: ShopDefinition[] = [
   { id: 'iannone-coltelleria', name: 'IANNONE COLTELLERIA', kind: 'coltelleria', x: -62.6, z: 38.5, facing: 'east', width: 5, closed: true },
   { id: 'greed-lounge', name: 'GREED LOUNGE BAR', kind: 'bar', x: -62.6, z: 44.5, facing: 'east', width: 5 },
   { id: 'franks-cut', name: "FRANK'S CUT", kind: 'barbiere', x: -62.6, z: 62, facing: 'east', width: 5, closed: true },
+]
+
+/**
+ * Fronti dei palazzi sul piazzale (sagome e altezze dagli edifici OSM del modello): cinque piani,
+ * intonaco ocra a est e grigio sabbia a ovest, botteghe al piano terra.
+ */
+export const OSTIA_FACADE_ROWS: FacadeRow[] = [
+  { id: 'palazzo-est', x: 56.45, zMin: 15.6, zMax: 57.7, facing: 'west', height: 15.5, plaster: 0xc4ad86 },
+  { id: 'palazzo-ovest', x: -62.71, zMin: 21.4, zMax: 69.6, facing: 'east', height: 15.5, plaster: 0xb5ad9d },
 ]

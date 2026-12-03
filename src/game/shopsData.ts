@@ -30,6 +30,22 @@ export const SHOP_DOOR_WIDTH = 2.2
 const WALL = 0.2
 
 /** Assi locali della vetrina: `along` corre lungo il fronte, `out` esce verso la strada. */
+/**
+ * Fronte di un palazzo sul piazzale: piano terra continuo a botteghe (quelle vere di `shops` più
+ * saracinesche abbassate e portoni), cornicione, piani alti con finestre, persiane e balconi.
+ * `x` è la superficie del muro; il fronte corre lungo Z da `zMin` a `zMax`.
+ */
+export interface FacadeRow {
+  id: string
+  x: number
+  zMin: number
+  zMax: number
+  facing: 'east' | 'west'
+  height: number
+  /** Colore dell'intonaco dei piani alti. */
+  plaster: number
+}
+
 export function shopAxes(facing: ShopFacing): { along: { x: number; z: number }; out: { x: number; z: number } } {
   if (facing === 'south') return { along: { x: 1, z: 0 }, out: { x: 0, z: 1 } }
   if (facing === 'north') return { along: { x: -1, z: 0 }, out: { x: 0, z: -1 } }

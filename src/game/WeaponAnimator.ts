@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { ReloadStyle, WeaponModel } from './models'
 import { getReloadParts, getReloadPose } from './reloadAnimation'
+import { adsOffset } from './weaponSights'
 
 export interface WeaponPoseInput {
   aiming: boolean
@@ -19,6 +20,9 @@ export interface WeaponPoseInput {
   swing?: number
   /** Tipo di ricarica dell'arma impugnata. */
   reloadStyle?: ReloadStyle
+  /** Punto di mira dell'arma e distanza dell'occhio: in mira quel punto va al centro dello schermo. */
+  sight?: THREE.Vector3
+  eyeRelief?: number
 }
 
 const HIP = new THREE.Vector3(0.32, -0.29, -0.8)
@@ -80,7 +84,8 @@ export class WeaponAnimator {
     this.time += delta
     this.switchTimer = Math.max(0, this.switchTimer - delta)
     const motion = input.reducedMotion ? 0.25 : 1
-    const base = input.sliding ? SLIDE : input.aiming ? ADS : input.sprinting ? SPRINT : HIP
+    const aimPose = input.sight ? adsOffset(input.sight, input.eyeRelief ?? 0.2) : ADS
+    const base = input.sliding ? SLIDE : input.aiming ? aimPose : input.sprinting ? SPRINT : HIP
     const target = base.clone()
     // Respiro da fermi e oscillazione del passo.
     const breathe = Math.sin(this.time * 1.6) * 0.004

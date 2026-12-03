@@ -83,6 +83,7 @@ export class WeaponHandler {
 
   /** Luce del lampo di sparo: sempre nella scena, si accende solo variando l'intensità. */
   private readonly muzzleLight = new THREE.PointLight(0xffa34d, 0, 3)
+  private aiming = false
 
   constructor(private readonly parent: THREE.Object3D) {
     parent.add(this.muzzleLight)
@@ -239,9 +240,13 @@ export class WeaponHandler {
     for (const [key, slot] of Object.entries(this.slots) as [WeaponSlot, GunSlot][]) {
       slot.model.group.visible = this.visible && !showMelee && !this.scoped && key === this.activeSlot
       slot.model.flash.visible = slot.model.group.visible && this.muzzleTimer > 0
+      // In mira la vampata sta proprio sotto il reticolo: piccola e tenue, e la luce dello sparo
+      // non brucia l'ottica a pochi centimetri dall'occhio.
+      slot.model.muzzle.scale.setScalar(this.aiming ? 0.4 : 1)
+      slot.model.flash.material.opacity = this.aiming ? 0.3 : 0.88
       if (slot.model.flash.visible) {
         this.muzzleLight.position.copy(this.parent.worldToLocal(slot.model.muzzle.getWorldPosition(new THREE.Vector3())))
-        this.muzzleLight.intensity = slot.weapon.suppressed ? 2 : 7
+        this.muzzleLight.intensity = (slot.weapon.suppressed ? 2 : 7) * (this.aiming ? 0.2 : 1)
       }
     }
     this.meleeModel.visible = this.visible && showMelee
@@ -381,12 +386,14 @@ export class WeaponHandler {
   }
 
   applyPose(delta: number, pose: Omit<WeaponPoseInput, 'recoil' | 'reloadProgress'>): void {
+    this.aiming = pose.aiming
     const current = this.slots && this.activeSlot !== 'melee' ? this.slots[this.activeSlot] : null
     const reloadProgress = current && this.reloadTimer > 0 ? 1 - this.reloadTimer / this.reloadTotal : -1
     const swing = this.meleeTimer > 0 ? 1 - this.meleeTimer / MELEE_SWING : -1
     const group = this.meleeTimer > 0 || this.activeSlot === 'melee' ? this.meleeModel : current?.model.group
     if (!group) return
-    this.animator.apply(group, delta, { ...pose, recoil: this.visualRecoil, reloadProgress, swing, reloadStyle: current?.model.reloadStyle })
+    const aimed = this.meleeTimer > 0 || this.activeSlot === 'melee' ? undefined : current?.model
+    this.animator.apply(group, delta, { ...pose, recoil: this.visualRecoil, reloadProgress, swing, reloadStyle: current?.model.reloadStyle, sight: aimed?.sight, eyeRelief: aimed?.eyeRelief })
     if (current) this.animator.applyParts(current.model, reloadProgress)
   }
 

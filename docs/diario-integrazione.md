@@ -170,3 +170,12 @@ Storico delle attività su Neon Arena, spostato da `CLAUDE.md` il 2026-11-23 per
 - Test: `softwareRenderer.test.ts`, `graphics.test.ts` (profilo), E2E della risoluzione dinamica che usa l'intervallo del profilo attivo.
 - **Verifiche:** ondata da 18 zombie in 15,1 s con CPU 4× più lenta (prima oltre 90 s; versione online 15,1 s); 566 unit, build:pages, E2E 40/40 in 7,1 minuti (prima 18–20).
 - **Punti aperti:** gli E2E headless (in locale e in CI) girano ora sul profilo senza GPU, quindi i modelli dettagliati restano coperti dai benchmark sulle GPU vere e non dagli E2E.
+
+## 2026-12-03 — Mirini rifatti, niente abbagliamento in mira, Ostia Lido sistemata
+
+- **Mirini:** nuovo `weaponSights.ts` monta tacca e mirino, red dot, olografico e cannocchiale su ogni arma (procedurale e GLB) sopra il profilo reale della carcassa e restituisce il punto di mira (`sight`) e la distanza dall'occhio (`eyeRelief`); `WeaponAnimator` usa `adsOffset(sight, eyeRelief)` invece di una posa fissa, quindi in mira la linea di vista passa davvero dentro l'ottica. Prima la camera stava dietro il calcio e l'ottica era incastrata nel castello (blocco nero e macchia bianca). Ottiche a 30 cm dall'occhio, reticoli `toneMapped: false`, vetro quasi trasparente.
+- **Abbagliamento:** in mira la vampata scende al 40% (opacità 0,3) e la sua luce al 20%; la luce d'appoggio dell'arma scende al 25% e la torcia si sposta oltre la volata (`Game.ts`).
+- **Ostia Lido:** fronti dei palazzi (`FacadeRow` in `shopsData.ts`, `OSTIA_FACADE_ROWS`, `buildFacadeRow` in `shops.ts`) con piano terra a saracinesche e portoni fra i negozi veri, cinque piani con finestre, persiane e balconi, negli stessi 4 lotti dei negozi (nessuna draw call in più). Tolte le 5 panche sparse sulle banchine (il modello ne ha già), panche dell'atrio spostate contro la facciata, 5 panchine sui marciapiedi fra le botteghe. Lampioni non più davanti alle vetrine né sopra le panchine (`lampPosts.ts`).
+- Test: `weaponSights.test.ts` (linea di vista libera e reticolo in asse per 13 combinazioni arma/ottica), `WeaponAnimator.test.ts`, `facades.test.ts`, `lampPosts.test.ts` (vetrine).
+- **Verifiche:** 584 unit, build, E2E 40/40; screenshot GPU della mira (ferro, red dot, olo, 4×, sparo) e della mappa.
+- **Punti aperti:** non pubblicato; le panchine della piazza a z 38,6 restano dove erano.

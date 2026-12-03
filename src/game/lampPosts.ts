@@ -6,6 +6,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { getMapUnderground } from './mapGeometry'
+import { shopAxes } from './shopsData'
 import { fromFootprint, isOutsideFootprint, toFootprint } from './orientation'
 import type { MapDefinition } from './maps'
 
@@ -56,8 +57,18 @@ export function placeLampPosts(map: MapDefinition): LampPost[] {
   const modelBoxes = (map.model?.solids ?? []).filter((solid) => solid.minY < 2)
   const boxes = [...map.obstacles, ...map.buildings, ...modelBoxes]
   const openings = getMapUnderground(map).openings
+  // Davanti alle vetrine e sulle panchine niente pali.
+  const shopFronts = (map.shops ?? []).map((shop) => ({ shop, out: shopAxes(shop.facing).out }))
+  const props = (map.props ?? []).filter((prop) => prop.kind === 'bench')
   const free = (x: number, z: number) =>
     keepClear.every((spot) => Math.hypot(spot.x - x, spot.z - z) >= LAMP.clearance)
+    && props.every((prop) => Math.hypot(prop.x - x, prop.z - z) >= 1.6)
+    && shopFronts.every(({ shop, out }) => {
+      const dx = x - shop.x
+      const dz = z - shop.z
+      const front = dx * out.x + dz * out.z
+      return front <= 0 || front >= 4.5 || Math.abs(dx * out.z - dz * out.x) >= shop.width / 2 + 1
+    })
     && boxes.every((box) => isOutsideFootprint(box, x, z, 0.5))
     && openings.every((o) => x <= o.minX - 1 || x >= o.maxX + 1 || z <= o.minZ - 1 || z >= o.maxZ + 1)
     // Niente pali sulle banchine o fra i binari: lì ci sono le luci del modello.

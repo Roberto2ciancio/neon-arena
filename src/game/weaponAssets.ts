@@ -8,6 +8,7 @@ import { markSharedAssetResources } from './assetResources'
 import { createFirstPersonHands, fitSupportHand } from './firstPersonRig'
 import { collapseStaticModel } from './environmentAssets'
 import { assetUrl } from './assetUrl'
+import { mountSights, sightKindFor } from './weaponSights'
 
 export type WeaponAssetKind = 'rifle' | 'pistol' | 'sniper' | 'shotgun' | 'lmg'
 
@@ -70,35 +71,17 @@ function addPart(parent: THREE.Object3D, geometry: THREE.BufferGeometry, materia
   return mesh
 }
 
-function addOptic(group: THREE.Group, weapon: WeaponDefinition, attachments: AttachmentSelection, pistol: boolean, metal: THREE.Material, dark: THREE.Material): void {
-  const selection = attachments.optic
-  if (!selection && weapon.id !== 'sr-50') return
-  const y = pistol ? 0.145 : 0.155
-  const z = pistol ? -0.13 : -0.3
-  const lens = new THREE.MeshPhysicalMaterial({ color: 0x182c36, metalness: 0.25, roughness: 0.06, clearcoat: 1 })
-  if (selection === 'scope-4x' || weapon.id === 'sr-50') {
-    addPart(group, new THREE.CylinderGeometry(0.032, 0.032, 0.31, 24), metal, new THREE.Vector3(0, y + 0.045, z), Math.PI / 2)
-    addPart(group, new THREE.CylinderGeometry(0.048, 0.034, 0.085, 24), metal, new THREE.Vector3(0, y + 0.045, z - 0.18), Math.PI / 2)
-    addPart(group, new THREE.CircleGeometry(0.043, 24), lens, new THREE.Vector3(0, y + 0.045, z - 0.224), Math.PI)
-    for (const offset of [-0.09, 0.09]) addPart(group, new THREE.BoxGeometry(0.026, 0.06, 0.028), dark, new THREE.Vector3(0, y + 0.008, z + offset))
-  } else if (selection === 'holo') {
-    addPart(group, new THREE.BoxGeometry(0.075, 0.025, 0.12), dark, new THREE.Vector3(0, y - 0.02, z))
-    const hood = addPart(group, new THREE.TorusGeometry(0.045, 0.008, 8, 24, Math.PI), metal, new THREE.Vector3(0, y + 0.015, z - 0.045))
-    hood.rotation.z = Math.PI / 2
-    addPart(group, new THREE.PlaneGeometry(0.07, 0.055), lens, new THREE.Vector3(0, y + 0.02, z - 0.04))
-  } else if (selection === 'red-dot') {
-    addPart(group, new THREE.BoxGeometry(0.052, 0.02, 0.075), dark, new THREE.Vector3(0, y - 0.025, z))
-    addPart(group, new THREE.TorusGeometry(0.027, 0.006, 8, 24), metal, new THREE.Vector3(0, y + 0.015, z))
-  } else if (selection === 'canted-sight') {
-    const sight = addPart(group, new THREE.TorusGeometry(0.025, 0.005, 8, 20), metal, new THREE.Vector3(0.07, y, z))
-    sight.rotation.z = -Math.PI / 4
-  }
+function addCantedSight(group: THREE.Group, attachments: AttachmentSelection, pistol: boolean, metal: THREE.Material): void {
+  // Mirino laterale inclinato (le ottiche di mira le monta `mountSights`).
+  if (attachments.optic !== 'canted-sight') return
+  const sight = addPart(group, new THREE.TorusGeometry(0.025, 0.005, 8, 20), metal, new THREE.Vector3(0.07, pistol ? 0.145 : 0.155, pistol ? -0.13 : -0.3))
+  sight.rotation.z = -Math.PI / 4
 }
 
-function addAccessories(group: THREE.Group, weapon: WeaponDefinition, attachments: AttachmentSelection, muzzle: THREE.Object3D, magazine: THREE.Object3D | undefined, pistol: boolean): void {
+function addAccessories(group: THREE.Group, attachments: AttachmentSelection, muzzle: THREE.Object3D, magazine: THREE.Object3D | undefined, pistol: boolean): void {
   const metal = new THREE.MeshStandardMaterial({ color: 0x303337, metalness: 0.92, roughness: 0.3 })
   const dark = new THREE.MeshStandardMaterial({ color: 0x17191a, metalness: 0.18, roughness: 0.65 })
-  addOptic(group, weapon, attachments, pistol, metal, dark)
+  addCantedSight(group, attachments, pistol, metal)
 
   const barrelExtra = attachments.barrel === 'long-barrel' ? 0.14 : attachments.barrel === 'short-barrel' ? -0.05 : 0
   if (barrelExtra > 0) {
@@ -206,7 +189,8 @@ export function createWeaponAsset(weapon: WeaponDefinition, attachments: Attachm
     group.add(magazine)
   }
 
-  addAccessories(group, weapon, attachments, muzzle, magazine, pistol)
+  addAccessories(group, attachments, muzzle, magazine, pistol)
+  const mount = mountSights(group, sightKindFor(weapon, attachments), { pistol, muzzleZ: muzzle.position.z })
   let supportHand: THREE.Object3D | undefined
   if (options.hands !== false) {
     const hands = createFirstPersonHands(options.gloveColor ?? 0x242724, pistol, muzzle.position.z * 0.58)
@@ -233,5 +217,7 @@ export function createWeaponAsset(weapon: WeaponDefinition, attachments: Attachm
     magazine,
     supportHand,
     reloadStyle: pistol ? 'pistol' : weapon.category === 'shotgun' && weapon.id !== 'as-12' ? 'shells' : 'magazine',
+    sight: mount.sight,
+    eyeRelief: mount.eyeRelief,
   }
 }

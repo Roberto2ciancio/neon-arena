@@ -6,7 +6,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { SHOP_DOOR_WIDTH, shopAxes } from './shopsData'
-import type { ShopDefinition, ShopKind } from './shopsData'
+import type { FacadeRow, ShopDefinition, ShopKind } from './shopsData'
 
 const SIGN_ROW = 128
 const SIGN_WIDTH = 1024
@@ -89,7 +89,7 @@ class ShopBatch {
   private matrix = new THREE.Matrix4()
 
   /** Imposta il riferimento della bottega: X lungo il fronte, Z verso la strada, Y in alto. */
-  place(shop: ShopDefinition): void {
+  place(shop: Pick<ShopDefinition, 'x' | 'z' | 'y' | 'facing'>): void {
     const axes = shopAxes(shop.facing)
     const angle = Math.atan2(axes.out.x, axes.out.z)
     this.matrix.makeRotationY(angle).setPosition(shop.x, shop.y ?? 0, shop.z)
@@ -235,12 +235,123 @@ function buildFacade(batch: ShopBatch, shop: ShopDefinition, row: number, rows: 
   }
 }
 
-export function buildShops(shops: readonly ShopDefinition[]): THREE.Group {
+/** Unità del piano terra di un fronte, lungo Z, fra un negozio vero e l'altro. */
+export interface FacadeUnit {
+  kind: 'saracinesca' | 'portone'
+  zMin: number
+  zMax: number
+}
+
+const GROUND = 4.2
+const FLOOR = 3.1
+const PIER = 0.5
+
+/** Divide il piano terra in saracinesche e portoni, lasciando liberi i negozi veri del fronte. */
+export function facadeUnits(row: FacadeRow, shops: readonly ShopDefinition[]): FacadeUnit[] {
+  const taken = shops
+    .filter((shop) => shop.facing === row.facing && Math.abs(shop.x - row.x) < 1)
+    .map((shop) => [shop.z - shop.width / 2 - PIER, shop.z + shop.width / 2 + PIER] as const)
+    .sort((a, b) => a[0] - b[0])
+  const free: [number, number][] = []
+  let cursor = row.zMin
+  for (const [start, end] of taken) {
+    if (start > cursor) free.push([cursor, Math.min(start, row.zMax)])
+    cursor = Math.max(cursor, end)
+  }
+  if (cursor < row.zMax) free.push([cursor, row.zMax])
+  const units: FacadeUnit[] = []
+  for (const [start, end] of free) {
+    const length = end - start
+    if (length < 2.4) continue
+    const count = Math.max(1, Math.round(length / 5.5))
+    const width = length / count
+    for (let index = 0; index < count; index += 1) {
+      units.push({ kind: units.length % 3 === 1 ? 'portone' : 'saracinesca', zMin: start + index * width, zMax: start + (index + 1) * width })
+    }
+  }
+  return units
+}
+
+/** Fronte del palazzo: piano terra a botteghe, cornicione, finestre, persiane e balconi. */
+function buildFacadeRow(batch: ShopBatch, row: FacadeRow, shops: readonly ShopDefinition[], random: () => number): void {
+  const center = (row.zMin + row.zMax) / 2
+  const length = row.zMax - row.zMin
+  batch.place({ x: row.x, z: center, facing: row.facing })
+  // Coordinate locali: X lungo il fronte (per i fronti verso ovest X cresce con Z), Z fuori dal muro.
+  const sign = shopAxes(row.facing).along.z
+  const local = (z: number) => (z - center) * sign
+  const stone = 0x8e877b
+  const trim = 0xd9d3c5
+  // Piano terra in pietra scura, intonaco sopra, cornicione, marcapiani e parapetto in cima.
+  batch.box('solid', length, GROUND, 0.04, 0, GROUND / 2, 0.02, stone)
+  batch.box('solid', length, row.height - GROUND, 0.05, 0, GROUND + (row.height - GROUND) / 2, 0.025, row.plaster)
+  batch.box('solid', length + 0.3, 0.3, 0.42, 0, GROUND + 0.15, 0.21, trim)
+  const floors = Math.max(1, Math.floor((row.height - GROUND - 0.9) / FLOOR))
+  for (let floor = 1; floor < floors; floor += 1) batch.box('solid', length, 0.12, 0.1, 0, GROUND + floor * FLOOR, 0.07, trim)
+  batch.box('solid', length + 0.2, 0.7, 0.3, 0, row.height - 0.35, 0.15, trim)
+
+  // Piano terra: pilastri, saracinesche abbassate con la fascia dell'insegna spenta, portoni.
+  for (const unit of facadeUnits(row, shops)) {
+    const a = local(unit.zMin)
+    const b = local(unit.zMax)
+    const middle = (a + b) / 2
+    const width = Math.abs(b - a)
+    for (const edge of [a, b]) batch.box('solid', PIER, GROUND, 0.14, edge, GROUND / 2, 0.07, trim)
+    const opening = width - PIER
+    if (unit.kind === 'portone') {
+      const door = Math.min(1.9, opening - 0.6)
+      batch.box('solid', door + 0.3, 3, 0.12, middle, 1.5, 0.06, trim)
+      for (const side of [-1, 1]) batch.box('solid', door / 2 - 0.02, 2.55, 0.08, middle + side * door / 4, 1.28, 0.12, 0x4b3322)
+      batch.box('glow', door - 0.1, 0.3, 0.03, middle, 2.75, 0.13, 0x6f6450)
+      batch.box('glow', 0.32, 0.12, 0.08, middle, 3.25, 0.16, 0xffd9a0)
+      batch.box('solid', 0.12, 0.22, 0.04, middle + door / 2 + 0.25, 1.35, 0.14, 0x2a2c2e)
+      // Ai lati del portone due vetrine spente.
+      const side = (opening - door - 0.6) / 2
+      if (side > 0.8) for (const direction of [-1, 1]) batch.box('solid', side - 0.2, 2.2, 0.06, middle + direction * (door / 2 + 0.3 + side / 2), 1.7, 0.06, 0x1b2024)
+    } else {
+      const height = 3.05
+      batch.box('solid', opening, height, 0.06, middle, height / 2, 0.08, 0x878c91)
+      for (let y = 0.25; y < height; y += 0.22) batch.box('solid', opening, 0.035, 0.03, middle, y, 0.12, 0x6c7176)
+      batch.box('solid', opening, 0.1, 0.09, middle, 0.05, 0.11, 0x45494c)
+      batch.box('solid', opening, 0.75, 0.08, middle, height + 0.48, 0.08, random() < 0.5 ? 0x2b2e30 : 0x3a2f2a)
+    }
+  }
+
+  // Piani alti: finestre ogni 3,3 m, persiane, balconi a scacchiera, qualche luce accesa.
+  const spacing = 3.3
+  const columns = Math.max(1, Math.floor((length - 1.2) / spacing))
+  const start = -((columns - 1) * spacing) / 2
+  for (let floor = 0; floor < floors; floor += 1) {
+    const base = GROUND + 0.3 + floor * FLOOR
+    for (let column = 0; column < columns; column += 1) {
+      const x = start + column * spacing
+      const balcony = (column + floor) % 2 === 0
+      const height = balcony ? 2.25 : 1.45
+      const bottom = balcony ? base + 0.05 : base + 0.85
+      const lit = random() < 0.2
+      const closed = !lit && random() < 0.25
+      batch.box('solid', 1.34, height + 0.16, 0.08, x, bottom + height / 2, 0.07, trim)
+      if (closed) batch.box('solid', 1.2, height, 0.04, x, bottom + height / 2, 0.12, 0x4e5a45)
+      else batch.box(lit ? 'glow' : 'solid', 1.18, height, 0.02, x, bottom + height / 2, 0.115, lit ? (random() < 0.7 ? 0xb88b52 : 0x8696a8) : 0x171b1f)
+      if (!closed && random() < 0.55) for (const side of [-1, 1]) batch.box('solid', 0.58, height, 0.04, x + side * 0.95, bottom + height / 2, 0.1, 0x4e5a45)
+      if (balcony) {
+        batch.box('solid', 2.5, 0.14, 1.1, x, base - 0.25, 0.55, trim)
+        batch.box('solid', 2.5, 0.95, 0.04, x, base + 0.25, 1.08, 0x3a3e41)
+        for (const side of [-1, 1]) batch.box('solid', 0.04, 0.95, 1.06, x + side * 1.23, base + 0.25, 0.55, 0x3a3e41)
+      } else {
+        batch.box('solid', 1.5, 0.06, 0.22, x, bottom - 0.05, 0.13, trim)
+      }
+    }
+  }
+}
+
+export function buildShops(shops: readonly ShopDefinition[], rows: readonly FacadeRow[] = []): THREE.Group {
   const group = new THREE.Group()
   group.name = 'shops'
-  if (shops.length === 0) return group
+  if (shops.length === 0 && rows.length === 0) return group
   const batch = new ShopBatch()
   const random = seeded(7919)
+  for (const row of rows) buildFacadeRow(batch, row, shops, random)
   shops.forEach((shop, index) => {
     batch.place(shop)
     if (shop.depth) buildRoom(batch, shop, index, shops.length, random)

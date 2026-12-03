@@ -4,6 +4,7 @@ import type { AttachmentSelection } from './attachments'
 import type { CamoId } from './cosmetics'
 import type { WeaponModel } from './models'
 import { createWeaponAsset } from './weaponAssets'
+import { mountSights, sightKindFor } from './weaponSights'
 import type { MeleeId, WeaponCategory, WeaponDefinition } from './weapons'
 
 /** Proporzioni del modello per categoria (metri, asse -z in avanti). */
@@ -248,35 +249,13 @@ export function createViewWeapon(weapon: WeaponDefinition, attachments: Attachme
   for (const part of group.children.slice(magazineStart)) magazine.add(part)
   group.add(magazine)
 
-  // Ottiche.
-  const opticY = shape.pistol ? 0.1 : shape.height / 2 + 0.07
-  const opticZ = shape.pistol ? -0.12 : -0.32
-  const lens = new THREE.MeshStandardMaterial({ color: 0x0f2a33, metalness: 0.8, roughness: 0.05, emissive: 0x0a2830, emissiveIntensity: 0.4 })
-  const builtInScope = weapon.id === 'sr-50'
-  if (attachments.optic === 'scope-4x' || builtInScope) {
-    add(new THREE.CylinderGeometry(0.045, 0.045, 0.42, 16), metal, 0, opticY + 0.03, opticZ, Math.PI / 2)
-    add(new THREE.CylinderGeometry(0.058, 0.045, 0.08, 16), metal, 0, opticY + 0.03, opticZ - 0.24, Math.PI / 2)
-    add(new THREE.CylinderGeometry(0.052, 0.052, 0.01, 16), lens, 0, opticY + 0.03, opticZ - 0.285, Math.PI / 2)
-    add(new THREE.BoxGeometry(0.04, 0.06, 0.04), dark, 0, opticY - 0.02, opticZ - 0.1)
-    add(new THREE.BoxGeometry(0.04, 0.06, 0.04), dark, 0, opticY - 0.02, opticZ + 0.1)
-  } else if (attachments.optic === 'holo') {
-    add(new RoundedBoxGeometry(0.1, 0.035, 0.16, 2, 0.01), dark, 0, opticY - 0.03, opticZ)
-    add(new THREE.BoxGeometry(0.1, 0.09, 0.012), dark, 0, opticY + 0.02, opticZ - 0.07)
-    add(new THREE.BoxGeometry(0.075, 0.06, 0.004), lens, 0, opticY + 0.02, opticZ - 0.065)
-    add(new THREE.RingGeometry(0.012, 0.016, 16), new THREE.MeshBasicMaterial({ color: 0xff4f87 }), 0, opticY + 0.02, opticZ - 0.06)
-  } else if (attachments.optic === 'red-dot') {
-    add(new RoundedBoxGeometry(0.07, 0.03, 0.09, 2, 0.01), dark, 0, opticY - 0.035, opticZ)
-    add(new THREE.TorusGeometry(0.035, 0.007, 8, 20), dark, 0, opticY + 0.005, opticZ)
-    add(new THREE.SphereGeometry(0.006, 8, 8), new THREE.MeshBasicMaterial({ color: 0xff3b3b }), 0, opticY + 0.005, opticZ - 0.01)
-  } else if (attachments.optic === 'canted-sight') {
-    // Mirino inclinato di 45° sul lato destro.
-    const mount = add(new RoundedBoxGeometry(0.06, 0.03, 0.09, 2, 0.01), dark, 0.06, opticY - 0.04, opticZ)
+  // Mirino laterale inclinato di 45° sul lato destro (le ottiche di mira le monta `mountSights`).
+  if (attachments.optic === 'canted-sight') {
+    const opticY = shape.pistol ? 0.1 : shape.height / 2 + 0.07
+    const mount = add(new RoundedBoxGeometry(0.06, 0.03, 0.09, 2, 0.01), dark, 0.06, opticY - 0.04, -0.32)
     mount.rotation.z = -0.78
-    const ring = add(new THREE.TorusGeometry(0.03, 0.006, 8, 18), dark, 0.085, opticY - 0.015, opticZ)
+    const ring = add(new THREE.TorusGeometry(0.03, 0.006, 8, 18), dark, 0.085, opticY - 0.015, -0.32)
     ring.rotation.z = -0.78
-  } else if (!shape.pistol) {
-    add(new THREE.TorusGeometry(0.055, 0.008, 8, 24), dark, 0, opticY, opticZ)
-    add(new THREE.SphereGeometry(0.009, 8, 8), accent, 0, opticY, opticZ - 0.095)
   }
 
   // Sottocanna.
@@ -301,6 +280,8 @@ export function createViewWeapon(weapon: WeaponDefinition, attachments: Attachme
     muzzleZ -= 0.1
   }
 
+  const mount = mountSights(group, sightKindFor(weapon, attachments), { pistol: shape.pistol, muzzleZ })
+
   let supportHand: THREE.Object3D | undefined
   if (options.hands !== false) {
     add(new RoundedBoxGeometry(0.16, 0.15, 0.22, 3, 0.045), glove, 0.03, shape.pistol ? -0.15 : -0.19, shape.pistol ? 0.04 : -0.05)
@@ -322,7 +303,7 @@ export function createViewWeapon(weapon: WeaponDefinition, attachments: Attachme
   flash.visible = false
   muzzle.add(flash)
   group.visible = false
-  return { group, muzzle, flash, magazine, supportHand, reloadStyle }
+  return { group, muzzle, flash, magazine, supportHand, reloadStyle, sight: mount.sight, eyeRelief: mount.eyeRelief }
 }
 
 /** Arma bianca in prima persona. */

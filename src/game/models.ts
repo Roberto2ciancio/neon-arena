@@ -15,6 +15,9 @@ export interface WeaponModel {
   magazine?: THREE.Object3D
   supportHand?: THREE.Object3D
   reloadStyle?: ReloadStyle
+  /** Punto che in mira va al centro dello schermo e distanza dell'occhio (vedi `weaponSights.ts`). */
+  sight?: THREE.Vector3
+  eyeRelief?: number
 }
 
 export interface EnemyModel {

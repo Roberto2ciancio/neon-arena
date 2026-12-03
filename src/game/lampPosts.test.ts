@@ -58,3 +58,20 @@ describe('luci che seguono il giocatore', () => {
     expect(pickNearestLights(sources, { x: 0, y: 1.7, z: 0 }, 0, 40)).toEqual([])
   })
 })
+
+describe('lampioni e botteghe', () => {
+  it('nessun lampione davanti alla vetrina di un negozio', () => {
+    for (const map of Object.values(MAPS)) {
+      for (const shop of map.shops ?? []) {
+        const out = shop.facing === 'east' ? { x: 1, z: 0 } : shop.facing === 'west' ? { x: -1, z: 0 } : shop.facing === 'south' ? { x: 0, z: 1 } : { x: 0, z: -1 }
+        for (const lamp of placeLampPosts(map)) {
+          const dx = lamp.x - shop.x
+          const dz = lamp.z - shop.z
+          const front = dx * out.x + dz * out.z
+          const along = Math.abs(dx * out.z - dz * out.x)
+          expect(front > 0 && front < 4 && along < shop.width / 2 + 0.8, `${map.id}: lampione ${lamp.x},${lamp.z} davanti a ${shop.id}`).toBe(false)
+        }
+      }
+    }
+  })
+})

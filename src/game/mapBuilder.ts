@@ -356,7 +356,7 @@ export function buildMap(map: MapDefinition, lighting: MapLighting = DEFAULT_LIG
   const model = map.model ? createMapModel(map, underground.openings) : null
   if (model) group.add(model)
   if (map.dressing) group.add(buildStreetDressing(map.dressing, underground.openings))
-  if (map.shops) group.add(buildShops(map.shops))
+  if (map.shops || map.facadeRows) group.add(buildShops(map.shops ?? [], map.facadeRows ?? []))
 
   const groundSize = map.arenaLimit * 2 + 9
   const village = theme.surface === 'village'

@@ -6,9 +6,9 @@ import type { ModelSolid } from './ostiaLidoData'
 import { OSTIA_PARKED_CARS, OSTIA_PIAZZALE } from './ostiaPiazzale'
 import { streetDressingSolids } from './streetDressingData'
 import type { StreetDressing } from './streetDressingData'
-import { OSTIA_SHOPS } from './ostiaShops'
+import { OSTIA_FACADE_ROWS, OSTIA_SHOPS } from './ostiaShops'
 import { shopDoorPlacement, shopSolids } from './shopsData'
-import type { ShopDefinition } from './shopsData'
+import type { FacadeRow, ShopDefinition } from './shopsData'
 import type { TrainLine } from './trainSchedule'
 import { MYSTERY_BOX_COST } from './mysteryBox'
 import { fromFootprint } from './orientation'
@@ -144,6 +144,8 @@ export interface MapDefinition {
   dressing?: StreetDressing
   /** Negozi: botteghe percorribili e vetrine di facciata (grafica in `shops.ts`, collisioni negli ostacoli). */
   shops?: readonly ShopDefinition[]
+  /** Fronti dei palazzi sul piazzale (piano terra a botteghe, finestre e balconi). */
+  facadeRows?: readonly FacadeRow[]
   /** Treni che attraversano la mappa e sostano in stazione. */
   trains?: TrainLine
 }
@@ -1072,6 +1074,7 @@ export const OSTIA_LIDO: MapDefinition = {
   underground: [OSTIA_UNDERPASS],
   dressing: OSTIA_PIAZZALE,
   shops: OSTIA_SHOPS,
+  facadeRows: OSTIA_FACADE_ROWS,
   // Metromare (Roma–Lido): convogli da 6 casse, 108 m, che fermano a Lido Centro. Nella realtà ne
   // passa uno ogni 15 minuti; in partita uno ogni due minuti e mezzo, alternando i due binari.
   trains: {
@@ -1122,13 +1125,15 @@ export const OSTIA_LIDO: MapDefinition = {
     { id: 'station-medkit', kind: 'medkit', x: 8, y: ATRIUM_FLOOR, z: 0, cost: STATION_COSTS.medkit },
   ],
   props: [
-    // Banchine: panche spostate e carrelli dei bagagli.
-    prop('bench', -40, -10, 1.57, PLATFORM_TOP), prop('bench', 30, -10.5, 1.4, PLATFORM_TOP), prop('bench', -8, -22, 1.57, PLATFORM_TOP), prop('bench', 38, -22, 1.7, PLATFORM_TOP),
-    prop('bench', 4, -34, 1.57, PLATFORM_TOP), prop('cart', -24, -21.5, 0.3, PLATFORM_TOP), prop('cart', 28, -33.5, -0.4, PLATFORM_TOP),
+    // Banchine: le panche ci sono già nel modello (x ±20 e ±55); qui solo due carrelli lungo i binari.
+    prop('cart', -30, -21.5, 0, PLATFORM_TOP), prop('cart', 34, -33.5, Math.PI, PLATFORM_TOP),
     // Panchine della piazza sotto i pini.
     prop('bench', -36, 38.6, 0, 0.12), prop('bench', 0, 38.6, 0, 0.12), prop('bench', 26, 38.6, 0, 0.12),
-    // Atrio e sottopassaggio.
-    prop('bench', -22, 0, 0, ATRIUM_FLOOR), prop('cart', 10.5, -40, 0.2, -4.2), prop('gurney', 14, 0, 1.5, -4.2),
+    // Marciapiedi dei palazzi: panchine fra una bottega e l'altra, schienale verso il muro.
+    prop('bench', 54, 26, -Math.PI / 2, 0.12), prop('bench', 54, 37, -Math.PI / 2, 0.12), prop('bench', 54, 50, -Math.PI / 2, 0.12),
+    prop('bench', -60.4, 31, Math.PI / 2, 0.12), prop('bench', -60.4, 53, Math.PI / 2, 0.12),
+    // Atrio: due panche contro la facciata, rivolte verso i tornelli, lontane da postazioni e passaggi.
+    prop('bench', 22, 3, Math.PI, ATRIUM_FLOOR), prop('bench', 25.5, 3, Math.PI, ATRIUM_FLOOR), prop('cart', 10.5, -40, 0.2, -4.2), prop('gurney', 14, 0, 1.5, -4.2),
   ],
   quest: [
     { id: 'tabellone-partenze', x: 0, y: ATRIUM_FLOOR, z: -3 },
